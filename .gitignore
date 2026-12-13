@@ -1,0 +1,20 @@
+# 构建产物
+dist/
+node_modules/
+
+# 本地配置（含真实房间，example 版本入库）
+config.toml
+
+# 运行时产物（默认存储目录的空转测试残留）
+danmaku/
+
+# 工作区元数据与临时文件
+.tmp/
+.workbuddy/
+*.log
+tmp-*
+.vitest-cache/
+
+# IDE
+.idea/
+.vscode/

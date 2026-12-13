@@ -1,0 +1,32 @@
+[storage]
+root = "./danmaku"            # 录制产物根目录
+format = "xml+jsonl"          # xml | xml+jsonl（默认双格式）
+save_raw = true               # JSONL 保留平台原始报文（分析算法可迭代）
+save_detail = true
+server_timestamp = false      # 虎牙无平台时间戳，恒为本地时钟
+segment_minutes = 0           # 0 = 按场次对齐；>0 = 定时滚动（分钟）
+retention_days = 0            # 0 = 永久保留；>0 = 启动时清理过期场次
+disk_warn_pct = 85            # 磁盘水位告警
+disk_stop_pct = 95            # 磁盘水位停录（已录场次收尾保完成）
+
+[rooms_default]
+open_confirm_polls = 2        # 开播确认：连续 N 次检测到直播中才开录
+close_confirm_sec = 90        # 下播确认：检测到下播后延迟 N 秒收尾
+probe_interval_ms = 60000     # 开播状态探测间隔
+probe_fail_tolerance = 10     # 探测连续失败 N 次标记 error 状态
+short_session_min = 5         # 短场次回收阈值：分钟
+short_session_msgs = 50       # 短场次回收阈值：事件数
+trash_retain_days = 7         # 回收站保留天数
+flush_interval_ms = 10000     # XML/JSONL 批量落盘间隔
+stats_interval_ms = 60000     # stats.json 刷新间隔
+
+[[rooms]]
+platform = "huya"
+room_id = "11342412"          # 虎牙数字房间号
+enabled = true
+
+# 字母别名同样支持：
+# [[rooms]]
+# platform = "huya"
+# room_id = "kpl"
+# enabled = true

@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>danmaku-catcher · 弹幕监控台</title>
+<style>
+:root {
+  --bg: #0d0f14; --bg-soft: #14171f; --card: #1a1e28; --card-hover: #202636;
+  --border: #272d3d; --border-soft: #1f2432;
+  --text: #e7ecf3; --muted: #8b94a7; --muted-2: #5b6478;
+  --accent: #4f8cff; --accent-soft: rgba(79,140,255,.12);
+  --green: #34d399; --red: #f87171; --yellow: #fbbf24; --purple: #a78bfa;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,.3), 0 4px 16px rgba(0,0,0,.2);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 14px; -webkit-font-smoothing: antialiased;
+}
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+header {
+  display: flex; align-items: center; gap: 14px;
+  padding: 0 24px; height: 56px;
+  background: var(--bg-soft); border-bottom: 1px solid var(--border-soft);
+  position: sticky; top: 0; z-index: 10;
+}
+header .logo { width: 24px; height: 24px; }
+header h1 { font-size: 15px; font-weight: 700; letter-spacing: .3px; }
+header .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted-2); transition: background .3s; }
+header .dot.on { background: var(--green); box-shadow: 0 0 8px rgba(52,211,153,.6); }
+header #hd-state { color: var(--muted); font-size: 12px; min-width: 48px; }
+header .meta { color: var(--muted-2); font-size: 12px; margin-left: auto; display: flex; gap: 18px; }
+header .meta b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+nav { display: flex; gap: 2px; padding: 0 20px; border-bottom: 1px solid var(--border-soft); background: var(--bg-soft); }
+nav button {
+  background: none; border: none; color: var(--muted-2);
+  padding: 11px 16px; font-size: 13.5px; cursor: pointer;
+  border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color .15s;
+}
+nav button:hover { color: var(--muted); }
+nav button.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 500; }
+
+main { padding: 22px 24px 32px; max-width: 1320px; margin: 0 auto; }
+
+/* ---- 房间卡片 ---- */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+.card {
+  background: var(--card); border: 1px solid var(--border-soft); border-radius: var(--radius);
+  padding: 18px; box-shadow: var(--shadow);
+  transition: border-color .2s, transform .2s, background .2s;
+  position: relative; overflow: hidden;
+}
+.card:hover { border-color: var(--border); background: var(--card-hover); transform: translateY(-2px); }
+.card.recording::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--green), transparent);
+}
+.card.paused::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--yellow), transparent);
+}
+.card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.avatar {
+  width: 44px; height: 44px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 700; color: #fff;
+  position: relative; user-select: none;
+}
+.avatar .live-dot {
+  position: absolute; bottom: -1px; right: -1px; width: 12px; height: 12px;
+  border-radius: 50%; background: var(--green); border: 2.5px solid var(--card);
+}
+.card-title { min-width: 0; flex: 1; }
+.card-title .name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-title .sub { font-size: 12px; color: var(--muted-2); margin-top: 2px; display: flex; gap: 6px; align-items: center; }
+.plat-chip { font-size: 10px; padding: 1px 6px; border-radius: 4px; background: var(--bg-soft); color: var(--muted-2); letter-spacing: .5px; text-transform: uppercase; }
+.state-badge { font-size: 11px; padding: 3px 9px; border-radius: 99px; margin-left: auto; flex: none; font-weight: 500; }
+.state-recording { background: rgba(52,211,153,.14); color: var(--green); }
+.state-recording::before { content: "●"; margin-right: 4px; font-size: 8px; animation: blink 1.6s infinite; }
+.state-idle { background: rgba(139,148,167,.12); color: var(--muted-2); }
+.state-paused { background: rgba(251,191,36,.14); color: var(--yellow); }
+.state-confirm_open, .state-closing { background: rgba(167,139,250,.14); color: var(--purple); }
+.state-err { background: rgba(248,113,113,.14); color: var(--red); }
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
+
+.stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; margin-bottom: 14px; }
+.stat .k { color: var(--muted-2); font-size: 11px; margin-bottom: 1px; }
+.stat .v { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat .v.on { color: var(--accent); }
+.stat .v.gift { color: var(--yellow); }
+.stat .v.muted { color: var(--muted); font-size: 13px; }
+canvas.spark { width: 100%; height: 46px; display: block; margin-bottom: 12px; }
+
+.card-actions { display: flex; gap: 8px; align-items: center; border-top: 1px solid var(--border-soft); padding-top: 12px; }
+.icon-btn {
+  background: var(--bg-soft); border: 1px solid var(--border-soft); color: var(--muted);
+  border-radius: 7px; padding: 5px 12px; cursor: pointer; font-size: 12px; transition: all .15s;
+}
+.icon-btn:hover { border-color: var(--border); color: var(--text); }
+.icon-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.card-actions .open { margin-left: auto; }
+.card-actions a { color: var(--accent); text-decoration: none; font-size: 13px; }
+.card-actions a:hover { text-decoration: underline; }
+
+/* ---- 通用 ---- */
+.panel { background: var(--card); border: 1px solid var(--border-soft); border-radius: var(--radius); padding: 18px; box-shadow: var(--shadow); min-width: 0; }
+.panel h3 { font-size: 13px; margin-bottom: 14px; color: var(--muted); font-weight: 500; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th { text-align: left; color: var(--muted-2); font-weight: 500; padding: 7px 10px; border-bottom: 1px solid var(--border-soft); font-size: 11.5px; letter-spacing: .3px; }
+td { padding: 9px 10px; border-bottom: 1px solid var(--border-soft); font-variant-numeric: tabular-nums; }
+tr:last-child td { border-bottom: none; }
+tr:hover td { background: var(--bg-soft); }
+.tag { font-size: 10px; padding: 2px 7px; border-radius: 4px; }
+.tag.live { background: rgba(52,211,153,.14); color: var(--green); }
+.tag.done { background: rgba(139,148,167,.12); color: var(--muted-2); }
+.tag.rec { background: rgba(251,191,36,.12); color: var(--yellow); }
+.linkish { color: var(--accent); text-decoration: none; cursor: pointer; font-size: 12.5px; }
+.linkish:hover { text-decoration: underline; }
+
+.toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }
+.toolbar select, .toolbar input[type=text] {
+  background: var(--bg-soft); border: 1px solid var(--border-soft); color: var(--text);
+  border-radius: 7px; padding: 7px 12px; font-size: 13px; outline: none;
+}
+.toolbar input[type=text] { width: 220px; }
+.toolbar label { color: var(--muted-2); font-size: 12px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+.section-title { font-size: 14px; font-weight: 600; margin: 26px 0 12px; display: flex; align-items: center; gap: 8px; }
+.section-title .count { font-size: 11px; color: var(--muted-2); font-weight: 400; }
+
+.empty { color: var(--muted-2); text-align: center; padding: 48px 0; font-size: 13px; }
+.pulse { animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.back { color: var(--muted-2); text-decoration: none; font-size: 13px; cursor: pointer; }
+.back:hover { color: var(--muted); }
+
+/* 房间详情 */
+.detail { display: grid; grid-template-columns: 320px 1fr; gap: 16px; }
+@media (max-width: 960px) { .detail { grid-template-columns: 1fr; } }
+#stream { height: 560px; overflow-y: auto; display: flex; flex-direction: column-reverse; padding-right: 4px; }
+.dm-row { padding: 3px 10px; border-radius: 5px; font-size: 13px; display: flex; gap: 6px; align-items: baseline; }
+.dm-row:hover { background: var(--bg-soft); }
+.dm-row .badge { font-size: 10px; padding: 0 5px; border-radius: 3px; flex: none; background: var(--bg-soft); color: var(--muted-2); height: 15px; line-height: 15px; margin-top: 1px; }
+.dm-row .badge.gift { background: rgba(251,191,36,.15); color: var(--yellow); }
+.dm-row .badge.enter { background: rgba(167,139,250,.15); color: var(--purple); }
+.dm-row .user { color: var(--accent); flex: none; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-row .text { color: var(--text); word-break: break-all; }
+.dm-row .ts { color: var(--muted-2); font-size: 11px; flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+
+.chart-box canvas { width: 100%; height: 150px; }
+.legend { display: flex; gap: 14px; color: var(--muted-2); font-size: 11px; margin-top: 8px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+
+/* 弹幕墙 */
+#wall { position: relative; height: calc(100vh - 160px); overflow: hidden; border-radius: var(--radius); border: 1px solid var(--border-soft); background: radial-gradient(ellipse at center, #151a26 0%, #0a0c10 100%); }
+#wall .msg { position: absolute; left: 100%; white-space: nowrap; font-weight: 600; text-shadow: 0 1px 4px rgba(0,0,0,.9); animation: wallmove linear forwards; }
+@keyframes wallmove { to { transform: translateX(calc(-100vw - 100%)); } }
+
+/* 房间管理表单 */
+.form-col { display: flex; flex-direction: column; gap: 10px; }
+.form-col input, .form-col select {
+  background: var(--bg-soft); border: 1px solid var(--border-soft); color: var(--text);
+  border-radius: 7px; padding: 9px 12px; font-size: 13.5px; outline: none;
+}
+.form-col input:focus, .form-col select:focus { border-color: var(--accent); }
+.btn-primary {
+  background: linear-gradient(135deg, #4f8cff, #6d7cff); border: none; color: #fff;
+  border-radius: 7px; padding: 10px; cursor: pointer; font-size: 14px; font-weight: 500;
+  transition: filter .15s, transform .1s;
+}
+.btn-primary:hover { filter: brightness(1.1); }
+.btn-primary:active { transform: scale(.98); }
+.btn-primary:disabled { opacity: .5; cursor: not-allowed; }
+.form-note { color: var(--muted-2); font-size: 11.5px; line-height: 1.5; }
+</style>
+</head>
+<body>
+<header>
+  <svg class="logo" viewBox="0 0 24 24" fill="none"><path d="M21 12a8 8 0 0 1-8 8H4l2.5-2.5A8 8 0 1 1 21 12z" stroke="#4f8cff" stroke-width="1.8" stroke-linejoin="round"/><path d="M8 10h8M8 13h5" stroke="#4f8cff" stroke-width="1.6" stroke-linecap="round"/></svg>
+  <h1>danmaku-catcher</h1>
+  <span class="dot" id="hd-dot"></span>
+  <span id="hd-state">连接中…</span>
+  <div class="meta">
+    <span>PID <b id="hd-pid">–</b></span>
+    <span>磁盘 <b id="hd-disk">–</b></span>
+    <span><b id="hd-clock">–</b></span>
+  </div>
+</header>
+<nav>
+  <button data-view="monitor" class="active">监控总览</button>
+  <button data-view="wall">弹幕墙</button>
+  <button data-view="manage">房间管理</button>
+</nav>
+<main id="main"></main>
+
+<script>
+"use strict";
+// ================= 状态 =================
+const S = {
+  view: "monitor",
+  selectedRoom: null,
+  cursors: {},
+  buffer: {},
+  filter: "",
+  onlyChat: false,
+  wallOn: false,
+  timerMain: null,
+  timerTail: null,
+  clockTimer: null,
+  cardEls: {},   // roomKey -> 卡片元素引用（增量渲染）
+  cardSig: {},   // roomKey -> 数据签名（变化才动 DOM）
+};
+const $ = (sel, el) => (el || document).querySelector(sel);
+const $$ = (sel, el) => [...(el || document).querySelectorAll(sel)];
+const main = $("#main");
+
+// ================= 工具 =================
+const fmtNum = (n) => {
+  if (n == null) return "–";
+  if (n >= 1e8) return (n / 1e8).toFixed(2) + "亿";
+  if (n >= 1e4) return (n / 1e4).toFixed(1) + "万";
+  return String(n);
+};
+const fmtTime = (ms) => {
+  if (!ms) return "–";
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const fmtDur = (ms) => {
+  if (!ms || ms < 0) return "–";
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}小时${m}分` : `${m}分${String(s % 60).padStart(2, "0")}秒`;
+};
+const fmtBytes = (b) => {
+  if (!b) return "–";
+  if (b >= 1e9) return (b / 1e9).toFixed(2) + " GB";
+  if (b >= 1e6) return (b / 1e6).toFixed(1) + " MB";
+  return (b / 1e3).toFixed(0) + " KB";
+};
+const fmtClock = (ms) => {
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const avatarColor = (name) => {
+  const palette = ["#4f8cff", "#7c5cff", "#34d399", "#fbbf24", "#f87171", "#a78bfa", "#38bdf8", "#fb923c"];
+  let h = 0;
+  for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) & 0xffff;
+  return palette[h % palette.length];
+};
+async function api(path) {
+  const r = await fetch(path);
+  if (!r.ok) throw new Error(`${path} -> ${r.status}`);
+  return r.json();
+}
+
+// ================= 监控总览（增量渲染，无闪烁） =================
+async function renderMonitor() {
+  let ov;
+  try { ov = await api("/api/overview"); } catch (e) {
+    main.innerHTML = `<div class="empty">读取失败：${esc(e.message)}</div>`;
+    return;
+  }
+  const grid = $("#monitor-grid");
+  if (!grid) {
+    main.innerHTML = `
+      <div class="grid" id="monitor-grid"></div>
+      <div class="section-title">历史场次 <span class="count" id="sess-count"></span></div>
+      <div class="panel"><div id="sessions-table"><div class="empty pulse">加载中…</div></div></div>`;
+    renderSessionsTable();
+  }
+  $("#hd-dot").classList.toggle("on", !!ov.running);
+  $("#hd-state").textContent = ov.running ? "运行中" : "未运行";
+  $("#hd-pid").textContent = ov.pid ?? "–";
+  if (ov.disk) $("#hd-disk").textContent = ov.disk.usagePct.toFixed(1) + "%";
+  updateCardsIncremental(ov);
+}
+
+function updateCardsIncremental(ov) {
+  const grid = $("#monitor-grid");
+  if (!grid) return;
+  const seen = new Set();
+  for (const r of ov.rooms ?? []) {
+    const key = `${r.platform}/${r.roomId}`;
+    seen.add(key);
+    const sig = JSON.stringify([r.state, r.online_now, r.danmu_total, r.interact_users, r.gift_total_value, r.room_owner, r.session_start, r.recordingPaused]);
+    let els = S.cardEls[key];
+    if (!els) { els = buildCard(key, r); S.cardEls[key] = els; grid.appendChild(els.root); }
+    if (S.cardSig[key] === sig) continue;
+    S.cardSig[key] = sig;
+    const st = r.state;
+    const stateCls = st === "recording" ? "state-recording" : st === "paused" ? "state-paused" : st === "error" ? "state-err" : (st === "confirm_open" || st === "closing") ? "state-confirm_open" : "state-idle";
+    els.badge.className = "state-badge " + stateCls;
+    els.badge.textContent = st === "recording" ? "录制中" : st === "paused" ? "已暂停" : st === "confirm_open" ? "确认开播" : st === "closing" ? "确认下播" : st === "idle" ? "待播" : st;
+    els.root.classList.toggle("recording", st === "recording");
+    els.root.classList.toggle("paused", st === "paused" || !!r.recordingPaused);
+    els.liveDot.style.display = st === "recording" ? "" : "none";
+    const owner = r.room_owner ?? `房间 ${r.roomId}`;
+    els.avatar.textContent = owner[0];
+    els.avatar.style.background = `linear-gradient(135deg, ${avatarColor(owner)}, ${avatarColor(String(r.roomId))})`;
+    els.name.textContent = owner;
+    els.sub.innerHTML = `<span class="plat-chip">${esc(r.platform)}</span> ${esc(r.roomId)}`;
+    els.online.textContent = fmtNum(r.online_now);
+    els.danmu.textContent = fmtNum(r.danmu_total);
+    els.users.textContent = fmtNum(r.interact_users);
+    els.gift.textContent = fmtNum(r.gift_total_value);
+    els._sessionStart = r.session_start;
+    els.dur.textContent = r.session_start ? fmtDur(Date.now() - r.session_start) : "–";
+    els.since.textContent = r.session_start ? fmtTime(r.session_start) : "–";
+    els.pauseBtn.textContent = r.recordingPaused ? "恢复录制" : "暂停录制";
+    els.pauseBtn.classList.toggle("active", !!r.recordingPaused);
+    els.roomId = r.roomId;
+    els.owner = r.room_owner;
+    els.key = key;
+    void drawSpark(els.spark, key);
+  }
+  for (const [key, els] of Object.entries(S.cardEls)) {
+    if (!seen.has(key)) { els.root.remove(); delete S.cardEls[key]; delete S.cardSig[key]; }
+  }
+}
+
+function buildCard(key, r) {
+  const root = document.createElement("div");
+  root.className = "card";
+  root.innerHTML = `
+    <div class="card-head">
+      <div class="avatar"><span class="live-dot"></span></div>
+      <div class="card-title">
+        <div class="name"></div>
+        <div class="sub"></div>
+      </div>
+      <span class="state-badge"></span>
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><div class="k">当前在线</div><div class="v on"></div></div>
+      <div class="stat"><div class="k">弹幕总数</div><div class="v"></div></div>
+      <div class="stat"><div class="k">礼物价值</div><div class="v gift"></div></div>
+      <div class="stat"><div class="k">互动用户</div><div class="v"></div></div>
+      <div class="stat"><div class="k">本场时长</div><div class="v muted"></div></div>
+      <div class="stat"><div class="k">场次开始</div><div class="v muted"></div></div>
+    </div>
+    <canvas class="spark"></canvas>
+    <div class="card-actions">
+      <button class="icon-btn pause"></button>
+      <a class="open" href="#/room/${key}">进入房间 »</a>
+    </div>`;
+  const els = {
+    root, key,
+    roomId: r.roomId,
+    owner: r.room_owner,
+    avatar: $(".avatar", root),
+    liveDot: $(".live-dot", root),
+    name: $(".name", root),
+    sub: $(".sub", root),
+    badge: $(".state-badge", root),
+    online: $(".stat:nth-child(1) .v", root),
+    danmu: $(".stat:nth-child(2) .v", root),
+    gift: $(".stat:nth-child(3) .v", root),
+    users: $(".stat:nth-child(4) .v", root),
+    dur: $(".stat:nth-child(5) .v", root),
+    since: $(".stat:nth-child(6) .v", root),
+    pauseBtn: $(".pause", root),
+    spark: $("canvas.spark", root),
+    _sessionStart: null,
+  };
+  // 时长独立刷新（不动其他字段）
+  setInterval(() => {
+    if (S.cardEls[key] === els && document.contains(root) && els._sessionStart) {
+      els.dur.textContent = fmtDur(Date.now() - els._sessionStart);
+    }
+  }, 60_000);
+  els.pauseBtn.addEventListener("click", () => void toggleRecord(els));
+  return els;
+}
+
+async function toggleRecord(els) {
+  try {
+    const { rooms } = await api("/api/manage/rooms");
+    const row = rooms.find((x) => x.room_id === els.roomId);
+    if (!row) return;
+    const paused = !!row.recording_paused;
+    if (!paused && !confirm(`暂停 ${els.owner ?? els.roomId} 的录制？\n（当前场次立即收尾保存，探测继续）`)) return;
+    await fetch(`/api/manage/rooms/${paused ? "resume" : "pause"}`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: row.id }),
+    });
+    setTimeout(renderMonitor, 1500);
+  } catch (e) { alert(String(e)); }
+}
+
+async function drawSpark(cv, key) {
+  if (!cv || !document.contains(cv)) return;
+  const [platform, roomId] = key.split("/");
+  try {
+    const { sessions } = await api(`/api/rooms/${platform}/${roomId}/sessions`);
+    const cur = sessions.find((s) => !s.closed) || sessions[0];
+    if (!cur) return;
+    const detail = await api(`/api/sessions/${platform}/${roomId}/${cur.base}`);
+    const tl = detail.stats?.timelines;
+    if (!tl?.danma) return;
+    drawSparkline(cv, Object.entries(tl.danma).map(([b, v]) => [Number(b) * 10, v]));
+  } catch { /* ignore */ }
+}
+
+function drawSparkline(cv, points) {
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 280;
+  const h = 46;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!points.length) return;
+  const maxV = Math.max(...points.map((p) => p[1]), 1);
+  const t0 = points[0][0], t1 = Math.max(points[points.length - 1][0], t0 + 1);
+  const x = (t) => ((t - t0) / (t1 - t0)) * w;
+  const y = (v) => h - 3 - (v / maxV) * (h - 8);
+  ctx.beginPath();
+  ctx.moveTo(x(points[0][0]), h - 2);
+  for (const [t, v] of points) ctx.lineTo(x(t), y(v));
+  ctx.lineTo(x(points[points.length - 1][0]), h - 2);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "rgba(79,140,255,.32)");
+  grad.addColorStop(1, "rgba(79,140,255,.02)");
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.beginPath();
+  points.forEach(([t, v], i) => (i ? ctx.lineTo(x(t), y(v)) : ctx.moveTo(x(t), y(v))));
+  ctx.strokeStyle = "#4f8cff"; ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+// 历史场次表：只在首次加载（不参与周期刷新 → 不闪）
+let sessionsLoaded = false;
+async function renderSessionsTable() {
+  const wrap = $("#sessions-table");
+  if (!wrap || sessionsLoaded) return;
+  try {
+    const data = await api("/api/rooms");
+    const rows = [];
+    for (const r of data.rooms ?? []) {
+      const { sessions } = await api(`/api/rooms/${r.platform}/${r.roomId}/sessions`);
+      for (const s of sessions.slice(0, 10)) {
+        rows.push({ ...s, platform: r.platform, roomId: r.roomId });
+      }
+    }
+    rows.sort((a, b) => b.startMs - a.startMs);
+    const cnt = $("#sess-count");
+    if (cnt) cnt.textContent = `共 ${rows.length} 场`;
+    wrap.innerHTML = rows.length ? `
+      <table>
+        <thead><tr><th>房间</th><th>主播</th><th>开始</th><th>弹幕</th><th>礼物</th><th>峰值在线</th><th>大小</th><th>状态</th><th></th></tr></thead>
+        <tbody>
+        ${rows.slice(0, 30).map((s) => {
+          const key = `${s.platform}/${s.roomId}`;
+          const sum = s.summary ?? {};
+          return `<tr>
+            <td><span class="plat-chip">${esc(s.platform)}</span> ${esc(s.roomId)}</td>
+            <td>${esc(s.session?.user_name ?? "–")}</td>
+            <td>${fmtTime(s.startMs)}</td>
+            <td>${fmtNum(sum.danmu_count)}</td>
+            <td>${fmtNum(sum.gift_total_value)}</td>
+            <td>${fmtNum(sum.peak_online)}</td>
+            <td>${fmtBytes(s.xmlBytes + s.jsonlBytes)}</td>
+            <td>${s.closed ? '<span class="tag done">已结束</span>' : '<span class="tag live pulse">录制中</span>'}${s.recovered ? ' <span class="tag rec">恢复</span>' : ""}</td>
+            <td>
+              <a class="linkish" href="#/room/${key}/session/${s.base}">详情</a>
+              · <a class="linkish" href="player.html?p=${s.platform}&r=${s.roomId}&b=${s.base}">播放</a>
+            </td>
+          </tr>`; }).join("")}
+        </tbody>
+      </table>` : `<div class="empty">暂无场次</div>`;
+    sessionsLoaded = true;
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty">加载失败：${esc(String(e))}</div>`;
+  }
+}
+
+// ================= 房间详情 =================
+async function renderRoom(key) {
+  const [platform, roomId] = key.split("/");
+  S.selectedRoom = { platform, roomId };
+  S.cursors[key] = { base: null, offset: 0 };
+  S.buffer[key] = [];
+  main.innerHTML = `
+    <div class="toolbar">
+      <span class="back" onclick="location.hash='#/'">« 总览</span>
+      <b style="font-size:15px">${esc(platform)} / ${esc(roomId)}</b>
+      <span id="rm-state" style="color:var(--muted-2)"></span>
+      <input type="text" placeholder="过滤关键词…" id="f-key">
+      <label><input type="checkbox" id="f-chat">仅弹幕</label>
+    </div>
+    <div class="detail">
+      <div class="panel">
+        <h3>实时统计</h3>
+        <div class="stat-grid" style="grid-template-columns:1fr 1fr" id="rm-stats"></div>
+        <div class="chart-box">
+          <canvas id="rm-chart"></canvas>
+          <div class="legend"><span><i style="background:#4f8cff"></i>弹幕速率</span><span><i style="background:#34d399"></i>在线人数</span><span><i style="background:#fbbf24"></i>礼物价值</span></div>
+        </div>
+      </div>
+      <div class="panel" style="display:flex;flex-direction:column">
+        <h3>实时弹幕流</h3>
+        <div id="stream"></div>
+      </div>
+    </div>`;
+  $("#f-key").addEventListener("input", (e) => { S.filter = e.target.value; });
+  $("#f-chat").addEventListener("change", (e) => { S.onlyChat = e.target.checked; });
+  startTail(key);
+  await pollRoomStats(key);
+}
+
+let rmStatsSig = "";
+async function pollRoomStats(key) {
+  const [platform, roomId] = key.split("/");
+  if (!S.selectedRoom || `${S.selectedRoom.platform}/${S.selectedRoom.roomId}` !== key) return;
+  try {
+    const { sessions } = await api(`/api/rooms/${platform}/${roomId}/sessions`);
+    const cur = sessions.find((s) => !s.closed) || sessions[0];
+    if (!cur) return;
+    const detail = await api(`/api/sessions/${platform}/${roomId}/${cur.base}`);
+    const st = detail.stats;
+    if (!st) return;
+    const sum = st.summary;
+    const sig = JSON.stringify([sum.danmu_count, sum.interact_users, sum.gift_total_value, st.last_online, sum.peak_online, sum.gift_count, sum.enter_count]);
+    if (sig !== rmStatsSig) {
+      rmStatsSig = sig;
+      $("#rm-stats").innerHTML = `
+        <div class="stat"><div class="k">当前在线</div><div class="v on">${fmtNum(st.last_online)}</div></div>
+        <div class="stat"><div class="k">峰值在线</div><div class="v">${fmtNum(sum.peak_online)}</div></div>
+        <div class="stat"><div class="k">弹幕总数</div><div class="v">${fmtNum(sum.danmu_count)}</div></div>
+        <div class="stat"><div class="k">互动用户</div><div class="v">${fmtNum(sum.interact_users)}</div></div>
+        <div class="stat"><div class="k">礼物</div><div class="v gift">${fmtNum(sum.gift_count)} 次</div></div>
+        <div class="stat"><div class="k">进场事件</div><div class="v">${fmtNum(sum.enter_count)}</div></div>`;
+      drawRoomChart(st.timelines);
+      $("#rm-state").innerHTML = `${cur.closed ? "已结束" : "录制中"} · ${fmtDur(Date.now() - (st.session?.start_wall ?? Date.now()))} · ${fmtTime(st.session?.start_wall)}`;
+    }
+  } catch {}
+}
+
+function drawRoomChart(timelines) {
+  const cv = $("#rm-chart");
+  if (!cv || !timelines) return;
+  const danma = Object.entries(timelines.danma ?? {}).map(([b, v]) => [Number(b) * 10, v]);
+  const online = Object.entries(timelines.online ?? {}).map(([b, v]) => [Number(b) * 10, v]);
+  const gift = Object.entries(timelines.gift_value ?? {}).map(([b, v]) => [Number(b) * 10, v]);
+  const allT = [...danma, ...online, ...gift];
+  if (!allT.length) return;
+  const dpr = window.devicePixelRatio || 1;
+  const w = cv.clientWidth || 280;
+  const h = 150;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.scale(dpr, dpr);
+  ctx.clearRect(0, 0, w, h);
+  const t0 = Math.min(...allT.map((p) => p[0]));
+  const t1 = Math.max(...allT.map((p) => p[0]), t0 + 1);
+  const x = (t) => ((t - t0) / (t1 - t0)) * (w - 34) + 34;
+  const maxD = Math.max(...danma.map((p) => p[1]), 1);
+  const maxO = Math.max(...online.map((p) => p[1]), 1);
+  const maxG = Math.max(...gift.map((p) => p[1]), 1);
+  ctx.strokeStyle = "#1f2432"; ctx.lineWidth = 1;
+  for (let i = 0; i <= 3; i++) {
+    const yy = 8 + (i / 3) * (h - 34);
+    ctx.beginPath(); ctx.moveTo(34, yy); ctx.lineTo(w, yy); ctx.stroke();
+  }
+  if (online.length) {
+    ctx.beginPath();
+    const yO = (v) => h - 22 - (v / maxO) * (h - 46);
+    online.forEach(([t, v], i) => (i ? ctx.lineTo(x(t), yO(v)) : ctx.moveTo(x(t), yO(v))));
+    ctx.strokeStyle = "#34d399"; ctx.lineWidth = 1.5; ctx.stroke();
+  }
+  const yD = (v) => h - 22 - (v / maxD) * (h - 46);
+  ctx.fillStyle = "rgba(79,140,255,.65)";
+  for (const [t, v] of danma) ctx.fillRect(x(t) - 1.5, yD(v), 3, h - 22 - yD(v));
+  if (gift.length) {
+    ctx.beginPath();
+    const yG = (v) => h - 22 - (v / maxG) * (h - 46);
+    gift.forEach(([t, v], i) => (i ? ctx.lineTo(x(t), yG(v)) : ctx.moveTo(x(t), yG(v))));
+    ctx.strokeStyle = "#fbbf24"; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+  ctx.fillStyle = "#5b6478"; ctx.font = "10px sans-serif";
+  ctx.fillText(fmtNum(maxD), 2, 12);
+  ctx.fillText(fmtNum(maxO), 2, h - 10);
+}
+
+// ================= tail 轮询 =================
+function startTail(key) {
+  stopTail();
+  S.timerTail = setInterval(() => void pollTail(key), 3000);
+  void pollTail(key);
+}
+function stopTail() {
+  if (S.timerTail) clearInterval(S.timerTail);
+  S.timerTail = null;
+}
+async function pollTail(key) {
+  const [platform, roomId] = key.split("/");
+  const cur = S.cursors[key];
+  if (!cur) return;
+  let data;
+  try {
+    data = await api(`/api/rooms/${platform}/${roomId}/tail?base=${encodeURIComponent(cur.base ?? "")}&offset=${cur.offset}`);
+  } catch { return; }
+  if (data.base && cur.base && data.base !== cur.base) {
+    cur.base = data.base; cur.offset = 0;
+    S.buffer[key] = [];
+    const box = $("#stream"); if (box) box.innerHTML = "";
+    return;
+  }
+  if (data.base) cur.base = data.base;
+  if (data.nextOffset != null) cur.offset = data.nextOffset;
+  const events = data.events ?? [];
+  if (!events.length) return;
+  const buf = (S.buffer[key] ??= []);
+  for (const e of events) buf.push(e);
+  if (buf.length > 500) buf.splice(0, buf.length - 500);
+  if (S.selectedRoom && `${S.selectedRoom.platform}/${S.selectedRoom.roomId}` === key) {
+    appendStream(events);
+  }
+  if (S.wallOn) spawnWallBatch(events);
+}
+
+function appendStream(events) {
+  const box = $("#stream");
+  if (!box) return;
+  const frag = document.createDocumentFragment();
+  for (const e of events) {
+    const row = renderDmRow(e);
+    if (row) frag.appendChild(row);
+  }
+  box.prepend(frag);
+  while (box.childElementCount > 200) box.removeChild(box.lastChild);
+}
+
+function renderDmRow(e) {
+  if (S.onlyChat && e.type !== "chat") return null;
+  const text = e.text ?? "";
+  if (S.filter && !String(text).includes(S.filter) && !String(e.uname).includes(S.filter)) return null;
+  let badge = "", body = "";
+  switch (e.type) {
+    case "chat": {
+      const color = e.color && e.color !== "#ffffff" ? e.color : null;
+      body = `<span class="text" ${color ? `style="color:${esc(color)}"` : ""}>${esc(text)}</span>`;
+      break;
+    }
+    case "gift":
+      badge = `<span class="badge gift">礼</span>`;
+      body = `<span class="text">送出 ${esc(e.gift?.name ?? "?")} ×${esc(e.gift?.count ?? 1)}</span>`;
+      break;
+    case "enter":
+      badge = `<span class="badge enter">入</span>`;
+      body = `<span class="text" style="color:var(--muted-2)">进入直播间${e.enter?.noble ? " · " + esc(e.enter.noble) : ""}</span>`;
+      break;
+    default:
+      return null;
+  }
+  const div = document.createElement("div");
+  div.className = "dm-row";
+  div.innerHTML = `${badge}<span class="user" title="${esc(e.uid)}">${esc(e.uname || "匿名")}</span>${body}<span class="ts">${fmtClock(e.ts_wall)}</span>`;
+  return div;
+}
+
+// ================= 弹幕墙 =================
+function renderWallView() {
+  main.innerHTML = `<div id="wall"></div>`;
+  S.wallOn = true;
+  startWall();
+}
+function startWall() {
+  const wall = $("#wall");
+  if (!wall) return;
+  wall.addEventListener("animationend", (ev) => {
+    if (ev.target.classList?.contains("msg")) ev.target.remove();
+  }, true);
+  void api("/api/rooms").then(({ rooms }) => {
+    for (const r of rooms) {
+      const k = `${r.platform}/${r.roomId}`;
+      S.cursors[k] ??= { base: null, offset: 0 };
+      S.buffer[k] ??= [];
+    }
+  });
+  if (S.timerTail) return;
+  S.timerTail = setInterval(() => {
+    for (const key of Object.keys(S.cursors)) void pollTail(key);
+  }, 3000);
+}
+function spawnWallBatch(events) {
+  const wall = $("#wall");
+  if (!wall) return;
+  const chats = events.filter((e) => e.type === "chat" || e.type === "gift");
+  for (const e of chats.slice(0, 12)) {
+    const div = document.createElement("div");
+    const color = e.type === "gift" ? "#ffd21e" : (e.color && e.color !== "#ffffff" ? e.color : ["#e7ecf3", "#ff9ac1", "#6ef2e0"][String(e.uid ?? "").length % 3]);
+    div.className = "msg";
+    div.style.top = (4 + Math.random() * 88) + "%";
+    div.style.fontSize = (16 + Math.random() * 6) + "px";
+    div.style.animationDuration = (7 + Math.random() * 4) + "s";
+    div.innerHTML = e.type === "gift"
+      ? `<span style="color:#8b94a7;font-weight:400;margin-right:6px;font-size:.85em">${esc(e.uname)}</span><span style="color:#ffd21e">🎁 ${esc(e.gift?.name)} ×${esc(e.gift?.count ?? 1)}</span>`
+      : `<span style="color:#8b94a7;font-weight:400;margin-right:6px;font-size:.85em">${esc(e.uname)}</span><span style="color:${color}">${esc(e.text)}</span>`;
+    wall.appendChild(div);
+  }
+  while (wall.childElementCount > 40) wall.removeChild(wall.firstChild);
+}
+
+// ================= 房间管理 =================
+async function renderManage() {
+  stopTail();
+  S.wallOn = false;
+  main.innerHTML = `
+  <div class="detail" style="grid-template-columns:340px 1fr">
+    <div class="panel">
+      <h3>添加房间</h3>
+      <div class="form-col">
+        <select id="m-platform">
+          <option value="huya">虎牙 huya</option>
+        </select>
+        <input type="text" id="m-roomid" placeholder="房间号（如 518518）">
+        <input type="text" id="m-remark" placeholder="备注（可选，如：Letme 训练赛）">
+        <button class="btn-primary" id="m-add">添加并录制</button>
+        <div class="form-note" id="m-add-note">添加后 record 进程 30 秒内热加载，无需重启</div>
+      </div>
+    </div>
+    <div class="panel">
+      <h3>已管理房间</h3>
+      <div id="m-table"><div class="empty pulse">加载中…</div></div>
+    </div>
+  </div>`;
+  $("#m-add").addEventListener("click", async () => {
+    const roomId = $("#m-roomid").value.trim();
+    if (!roomId) { $("#m-add-note").textContent = "请输入房间号"; return; }
+    const btn = $("#m-add");
+    btn.disabled = true;
+    try {
+      const r = await fetch("/api/manage/rooms", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ platform: $("#m-platform").value, room_id: roomId, remark: $("#m-remark").value.trim() || null }),
+      }).then((x) => x.json());
+      $("#m-add-note").textContent = r.ok ? `✓ 已添加（id=${r.room.id}），30 秒内生效` : `✗ ${r.error}`;
+      if (r.ok) { $("#m-roomid").value = ""; $("#m-remark").value = ""; loadManageTable(); }
+    } catch (e) {
+      $("#m-add-note").textContent = `✗ ${String(e)}`;
+    }
+    btn.disabled = false;
+  });
+  loadManageTable();
+}
+
+async function loadManageTable() {
+  const t = $("#m-table");
+  if (!t) return;
+  try {
+    const { rooms } = await api("/api/manage/rooms");
+    if (!rooms?.length) { t.innerHTML = '<div class="empty">暂无房间（左侧添加）</div>'; return; }
+    t.innerHTML = `
+      <table>
+        <thead><tr><th>房间</th><th>主播名</th><th>备注</th><th>最近直播</th><th>录制</th><th>监控</th><th>操作</th></tr></thead>
+        <tbody>${rooms.map((r) => `
+          <tr>
+            <td><span class="plat-chip">${esc(r.platform)}</span> ${esc(r.room_id)}</td>
+            <td>${esc(r.name ?? "–")}</td>
+            <td>${esc(r.remark ?? "")}</td>
+            <td>${r.last_live_at ? fmtTime(r.last_live_at) : "–"}</td>
+            <td>${r.recording_paused ? '<span class="tag rec">已暂停</span>' : '<span class="tag live">开</span>'}</td>
+            <td>${r.enabled ? '<span class="tag live">启用</span>' : '<span class="tag done">停用</span>'}</td>
+            <td>
+              <a class="linkish" onclick="mgPause(${r.id}, ${!r.recording_paused})">${r.recording_paused ? "恢复录制" : "暂停录制"}</a>
+              · <a class="linkish" onclick="mgToggle(${r.id}, ${!r.enabled})">${r.enabled ? "停止监控" : "启用监控"}</a>
+              · <a class="linkish" style="color:var(--red)" onclick="mgRemove(${r.id})">删除</a>
+            </td>
+          </tr>`).join("")}
+        </tbody>
+      </table>`;
+  } catch (e) {
+    t.innerHTML = `<div class="empty">加载失败：${esc(String(e))}</div>`;
+  }
+}
+
+window.mgPause = async (id, pause) => {
+  await fetch(`/api/manage/rooms/${pause ? "pause" : "resume"}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+  loadManageTable();
+};
+window.mgToggle = async (id, enabled) => {
+  if (enabled === false && !confirm("停止监控该房间？\n（当前场次收尾保存，房间转入停用）")) return;
+  await fetch("/api/manage/rooms/toggle", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, enabled }) });
+  loadManageTable();
+};
+window.mgRemove = async (id) => {
+  if (!confirm("确认删除该房间？\n（录制文件保留，仅移除监控）")) return;
+  await fetch("/api/manage/rooms/remove", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
+  loadManageTable();
+};
+
+// ================= 场次详情 =================
+async function renderSessionDetail(key, base) {
+  const [platform, roomId] = key.split("/");
+  stopTail();
+  S.wallOn = false;
+  const data = await api(`/api/sessions/${platform}/${roomId}/${base}`);
+  const st = data.stats;
+  const sum = st?.summary ?? {};
+  main.innerHTML = `
+    <div class="toolbar">
+      <span class="back" onclick="location.hash='#/'">« 总览</span>
+      <b>${esc(platform)}/${esc(roomId)}</b>
+      <span style="color:var(--muted-2);font-size:12px">场次 ${esc(base)}</span>
+      <a class="linkish" href="player.html?p=${esc(platform)}&r=${esc(roomId)}&b=${esc(base)}" style="margin-left:auto">弹幕播放器 »</a>
+    </div>
+    <div class="detail">
+      <div class="panel">
+        <h3>场次统计</h3>
+        <div class="stat-grid" style="grid-template-columns:1fr 1fr">
+          <div class="stat"><div class="k">弹幕</div><div class="v">${fmtNum(sum.danmu_count)}</div></div>
+          <div class="stat"><div class="k">互动用户</div><div class="v">${fmtNum(sum.interact_users)}</div></div>
+          <div class="stat"><div class="k">礼物价值</div><div class="v gift">${fmtNum(sum.gift_total_value)}</div></div>
+          <div class="stat"><div class="k">峰值在线</div><div class="v">${fmtNum(sum.peak_online)}</div></div>
+          <div class="stat"><div class="k">进场事件</div><div class="v">${fmtNum(sum.enter_count)}</div></div>
+          <div class="stat"><div class="k">标题变更</div><div class="v">${fmtNum(sum.title_changes)}</div></div>
+        </div>
+        <div class="chart-box">
+          <canvas id="rm-chart"></canvas>
+          <div class="legend"><span><i style="background:#4f8cff"></i>弹幕速率</span><span><i style="background:#34d399"></i>在线人数</span><span><i style="background:#fbbf24"></i>礼物价值</span></div>
+        </div>
+      </div>
+      <div class="panel" style="display:flex;flex-direction:column">
+        <h3>弹幕流（${fmtNum((data.events ?? []).length)} 事件）</h3>
+        <div id="stream" style="height:520px;display:flex;flex-direction:column;overflow-y:auto"></div>
+      </div>
+    </div>`;
+  if (st?.timelines) drawRoomChart(st.timelines);
+  const box = $("#stream");
+  const evs = (data.events ?? []).slice(-200).reverse();
+  const frag = document.createDocumentFragment();
+  for (const e of evs) {
+    const row = renderDmRow({ ...e, ts_wall: (st.session?.start_wall ?? 0) + (e.ts_elapsed ?? 0) * 1000 });
+    if (row) frag.appendChild(row);
+  }
+  box.appendChild(frag);
+}
+
+// ================= 路由 =================
+function route() {
+  stopTail();
+  S.selectedRoom = null;
+  S.filter = ""; S.onlyChat = false;
+  S.wallOn = false;
+  rmStatsSig = "";
+  const h = location.hash || "#/";
+  const mRoom = h.match(/^#\/room\/([^/]+)\/([^/]+)$/);
+  const mSess = h.match(/^#\/room\/([^/]+)\/([^/]+)\/session\/(.+)$/);
+  if (mSess) {
+    void renderSessionDetail(`${mSess[1]}/${mSess[2]}`, mSess[3]);
+  } else if (mRoom) {
+    void renderRoom(`${mRoom[1]}/${mRoom[2]}`);
+  } else if (S.view === "wall") {
+    renderWallView();
+  } else if (S.view === "manage") {
+    void renderManage();
+  } else {
+    void renderMonitor();
+  }
+}
+
+window.addEventListener("hashchange", route);
+$$("nav button").forEach((b) => b.addEventListener("click", () => {
+  $$("nav button").forEach((x) => x.classList.remove("active"));
+  b.classList.add("active");
+  S.view = b.dataset.view;
+  S.cardEls = {}; S.cardSig = {}; sessionsLoaded = false;
+  if (S.view === "wall") { renderWallView(); }
+  else if (S.view === "manage") { void renderManage(); }
+  else { location.hash = "#/"; route(); }
+}));
+
+S.clockTimer = setInterval(() => { $("#hd-clock").textContent = fmtClock(Date.now()); }, 1000);
+S.timerMain = setInterval(() => {
+  if (S.view === "monitor" && !S.selectedRoom) void renderMonitor();
+  if (S.selectedRoom) void pollRoomStats(`${S.selectedRoom.platform}/${S.selectedRoom.roomId}`);
+}, 10000);
+
+route();
+</script>
+</body>
+</html>
