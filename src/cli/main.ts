@@ -296,7 +296,7 @@ program
 
 program
   .command("serve")
-  .description("启动 Web 控制台（只读，与录制进程解耦）")
+  .description("启动 Web 控制台（与录制进程解耦；房间管理写入注册表）")
   .option("-c, --config <path>", "配置文件路径", "config.toml")
   .option("-p, --port <port>", "监听端口", "8680")
   .option("-H, --host <host>", "监听地址", "127.0.0.1")
@@ -308,6 +308,8 @@ program
       storageRoot: cfg.storage.root,
       port: Number(opts.port),
       host: opts.host,
+      diskWarnPct: cfg.storage.disk_warn_pct,
+      diskStopPct: cfg.storage.disk_stop_pct,
       log: {
         info: (m) => logger.info(m),
         warn: (m) => logger.warn(m),

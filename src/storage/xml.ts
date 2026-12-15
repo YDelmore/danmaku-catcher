@@ -39,7 +39,7 @@ const XSLT = `<?xml version="1.0" encoding="UTF-8"?>
 <recorder>{RECORDER}</recorder>
 <schema_version>{SCHEMA_VERSION}</schema_version>
 </metadata>
-<RecorderXmlStyle><z:stylesheet version="1.0" id="s" xml:id="s" xmlns:z="http://www.w3.org/1999/XSL/Transform"><z:output method="html"/><z:template match="/"><html><meta name="viewport" content="width=device-width"/><title>弹幕文件 <z:value-of select="/i/metadata/user_name/text()"/></title><style>body{margin:0}h1,h2,p,table{margin-left:5px}table{border-spacing:0}td,th{border:1px solid grey;padding:1px 5px}th{position:sticky;top:0;background:#4098de}tr:hover{background:#d9f4ff}div{overflow:auto;max-height:80vh;max-width:100vw;width:fit-content}</style><h1>弹幕XML文件</h1><p>本文件不支持在 IE 浏览器里预览，请使用 Chrome Firefox Edge 等浏览器。</p><p>文件用法参考文档 <a href="https://rec.danmuji.org/user/danmaku/">https://rec.danmuji.org/user/danmaku/</a></p><table><tr><td>房间号</td><td><z:value-of select="/i/metadata/room_id/text()"/></td></tr><tr><td>主播名</td><td><z:value-of select="/i/metadata/user_name/text()"/></td></tr><tr><td><a href="#d">弹幕</a></td><td>共<z:value-of select="count(/i/d)"/>条记录</td></tr><tr><td><a href="#gift">礼物</a></td><td>共<z:value-of select="count(/i/gift)"/>条记录</td></tr><tr><td><a href="#enter">进场</a></td><td>共<z:value-of select="count(/i/enter)"/>条记录</td></tr></table><h2 id="d">弹幕</h2><div id="dm"><table><tr><th>用户名</th><th>出现时间</th><th>用户ID</th><th>弹幕</th><th>参数</th></tr><z:for-each select="/i/d"><tr><td><z:value-of select="@user"/></td><td></td><td></td><td><z:value-of select="."/></td><td><z:value-of select="@p"/></td></tr></z:for-each></table></div><script>Array.from(document.querySelectorAll('#dm tr')).slice(1).map(t=>t.querySelectorAll('td')).forEach(t=>{let p=t[4].textContent.split(','),a=p[0];t[1].textContent=\`\${(Math.floor(a/60/60)+'').padStart(2,0)}:\${(Math.floor(a/60%60)+'').padStart(2,0)}:\${(a%60).toFixed(3).padStart(6,0)}\`;t[2].innerHTML=\`&lt;a target=_blank rel="nofollow noreferrer" "&gt;\${p[6]}&lt;/a&gt;\`})</script><h2 id="gift">礼物</h2><div><table><tr><th>用户名</th><th>用户ID</th><th>礼物名</th><th>礼物数量</th><th>价格</th><th>出现时间</th></tr><z:for-each select="/i/gift"><tr><td><z:value-of select="@user"/></td><td><z:value-of select="@uid"/></td><td><z:value-of select="@giftname"/></td><td><z:value-of select="@giftcount"/></td><td><z:value-of select="@price"/></td><td><z:value-of select="@ts"/></td></tr></z:for-each></table></div><h2 id="enter">进场</h2><div><table><tr><th>用户名</th><th>用户ID</th><th>进场时间</th></tr><z:for-each select="/i/enter"><tr><td><z:value-of select="@user"/></td><td><z:value-of select="@uid"/></td><td><z:value-of select="@ts"/></td></tr></z:for-each></table></div></html></z:template></z:stylesheet></RecorderXmlStyle>
+<RecorderXmlStyle><z:stylesheet version="1.0" id="s" xml:id="s" xmlns:z="http://www.w3.org/1999/XSL/Transform"><z:output method="html"/><z:template match="/"><html><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/><title>弹幕文件 <z:value-of select="/i/metadata/user_name/text()"/></title><style>:root{--bg:#f8fafc;--fg:#111827;--muted:#475569;--line:#e2e8f0;--edge:#cbd5e1;--hover:#f1f5f9;--head:#1e3a8a;--headfg:#fff;--link:#1d4ed8;--surface:#fff;color-scheme:light dark}@media(prefers-color-scheme:dark){:root{--bg:#0d0f14;--fg:#e7ecf3;--muted:#a3adbf;--line:#272d3d;--edge:#343c50;--hover:#202636;--head:#243452;--headfg:#e7ecf3;--link:#8ab4ff;--surface:#14171f}}body{margin:0;padding:24px;font:14px/1.5 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;color:var(--fg);background:var(--bg)}h1{margin:0 0 8px;font-size:20px;line-height:1.25}h2{margin:24px 0 10px;font-size:16px;line-height:1.3}p{margin:0 0 12px;color:var(--muted)}a{color:var(--link)}.wrap{overflow:auto;max-height:75vh;max-width:100%;border:1px solid var(--edge);border-radius:8px;background:var(--surface)}table{border-collapse:collapse;width:max-content;min-width:100%;font-size:13px;line-height:1.55}td,th{border-bottom:1px solid var(--line);padding:7px 12px;text-align:left;vertical-align:top}th{position:sticky;top:0;background:var(--head);color:var(--headfg);font-weight:600;white-space:nowrap}tr:hover td{background:var(--hover)}.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.msg{max-width:48ch;overflow-wrap:anywhere}.meta{width:auto;min-width:320px;margin-bottom:16px}@media(max-width:767px){body{padding:16px}}</style></head><body><h1>弹幕 XML 文件</h1><p>录制器 <z:value-of select="/i/metadata/recorder/text()"/>。文件与录播姬 XML 格式兼容，可导入弹幕工具，或在 Web 控制台的弹幕播放器中回放。</p><p>格式说明：<a href="https://rec.danmuji.org/user/danmaku/" target="_blank" rel="noopener noreferrer">rec.danmuji.org/user/danmaku</a></p><div class="wrap meta"><table><tr><th>平台</th><td><z:value-of select="/i/metadata/platform/text()"/></td></tr><tr><th>房间号</th><td class="num"><z:value-of select="/i/metadata/room_id/text()"/></td></tr><tr><th>主播名</th><td><z:value-of select="/i/metadata/user_name/text()"/></td></tr><z:if test="/i/metadata/room_title/text()"><tr><th>直播标题</th><td><z:value-of select="/i/metadata/room_title/text()"/></td></tr></z:if><tr><th><a href="#d">弹幕</a></th><td class="num">共 <z:value-of select="count(/i/d)"/> 条</td></tr><tr><th><a href="#gift">礼物</a></th><td class="num">共 <z:value-of select="count(/i/gift)"/> 条</td></tr><tr><th><a href="#enter">进场</a></th><td class="num">共 <z:value-of select="count(/i/enter)"/> 条</td></tr></table></div><h2 id="d">弹幕</h2><div id="dm" class="wrap"><table><tr><th>用户名</th><th class="num">出现时间</th><th class="num">用户 ID</th><th>弹幕</th><th>参数</th></tr><z:for-each select="/i/d"><tr><td><z:value-of select="@user"/></td><td class="num"></td><td class="num"></td><td class="msg"><z:value-of select="."/></td><td class="num"><z:value-of select="@p"/></td></tr></z:for-each></table></div><h2 id="gift">礼物</h2><div class="wrap"><table><tr><th>用户名</th><th class="num">用户 ID</th><th>礼物名</th><th class="num">数量</th><th class="num">价格</th><th class="num">出现时间</th></tr><z:for-each select="/i/gift"><tr><td><z:value-of select="@user"/></td><td class="num"><z:value-of select="@uid"/></td><td><z:value-of select="@giftname"/></td><td class="num"><z:value-of select="@giftcount"/></td><td class="num"><z:value-of select="@price"/></td><td class="num t"><z:value-of select="@ts"/></td></tr></z:for-each></table></div><h2 id="enter">进场</h2><div class="wrap"><table><tr><th>用户名</th><th class="num">用户 ID</th><th class="num">进场时间</th><th>类型</th></tr><z:for-each select="/i/enter"><tr><td><z:value-of select="@user"/></td><td class="num"><z:value-of select="@uid"/></td><td class="num t"><z:value-of select="@ts"/></td><td><z:choose><z:when test="@noble_name"><z:value-of select="@noble_name"/></z:when><z:when test="@noble='1'">贵族进场</z:when><z:otherwise>进场</z:otherwise></z:choose></td></tr></z:for-each></table></div><script>(function(){function c(v){v=Number(v)||0;return String(Math.floor(v/3600)).padStart(2,'0')+':'+String(Math.floor(v/60)%60).padStart(2,'0')+':'+(v%60).toFixed(3).padStart(6,'0')}Array.from(document.querySelectorAll('#dm tr')).slice(1).forEach(function(r){var t=r.querySelectorAll('td'),p=t[4].textContent.split(',');t[1].textContent=c(p[0]);t[2].textContent=p[6]||''});Array.from(document.querySelectorAll('td.t')).forEach(function(d){d.textContent=c(d.textContent)})})();</script></body></html></z:template></z:stylesheet></RecorderXmlStyle>
 `;
 
 /** XML 1.0 非法字符剔除（保留 \t \n \r；决策 #7） */
@@ -125,6 +125,8 @@ export class XmlWriter {
   private timer: NodeJS.Timeout | null = null;
   private dropping = false;
   private writeFailed = false;
+  /** 在途的周期 flush（close 时先等它落盘） */
+  private inflight: Promise<void> | null = null;
 
   constructor(private opt: XmlWriterOptions) {}
 
@@ -143,14 +145,18 @@ export class XmlWriter {
 
   private renderHeader(): string {
     const m = this.opt.metadata;
-    return XSLT.replace("{USER_NAME}", esc(m.user_name))
-      .replace("{ROOM_ID}", esc(m.room_id))
-      .replace("{ROOM_TITLE}", esc(m.room_title))
-      .replace("{LIVE_START}", String(m.live_start_time))
-      .replace("{VIDEO_START}", String(m.video_start_time))
-      .replace("{PLATFORM}", esc(m.platform))
-      .replace("{RECORDER}", esc(m.recorder))
-      .replace("{SCHEMA_VERSION}", String(m.schema_version));
+    const slots: Record<string, string> = {
+      "{USER_NAME}": esc(m.user_name),
+      "{ROOM_ID}": esc(m.room_id),
+      "{ROOM_TITLE}": esc(m.room_title),
+      "{LIVE_START}": String(m.live_start_time),
+      "{VIDEO_START}": String(m.video_start_time),
+      "{PLATFORM}": esc(m.platform),
+      "{RECORDER}": esc(m.recorder),
+      "{SCHEMA_VERSION}": String(m.schema_version),
+    };
+    // 用函数替换：字符串替换会把主播名/标题里的 $& 等序列当作特殊模式
+    return Object.entries(slots).reduce((s, [k, v]) => s.replace(k, () => v), XSLT);
   }
 
   push(row: XmlRow): void {
@@ -174,9 +180,19 @@ export class XmlWriter {
     return { events: this.eventCount, pending: this.pending.length, pendingBytes: this.pendingBytes };
   }
 
-  /** 批量落盘；失败回滚（塞回队头） */
-  async flush(): Promise<void> {
-    if (this.closed || this.pending.length === 0) return;
+  /** 批量落盘；失败回滚（塞回队头）。force：收尾阶段（closed 已置位）仍写出剩余行 */
+  async flush(force = false): Promise<void> {
+    if ((!force && this.closed) || this.pending.length === 0) return;
+    const run = this.writePending();
+    this.inflight = run;
+    try {
+      await run;
+    } finally {
+      if (this.inflight === run) this.inflight = null;
+    }
+  }
+
+  private async writePending(): Promise<void> {
     const batch = this.pending;
     this.pending = [];
     this.pendingBytes = 0;
@@ -206,9 +222,15 @@ export class XmlWriter {
     this.closed = true;
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    // 等在途的周期 flush 落盘，保证 end 块写在其后
+    try {
+      await this.inflight;
+    } catch {
+      /* persistent failure 已上报 */
+    }
     // 关闭前最后 flush（失败容忍：收尾阶段尽力而为）
     try {
-      await this.flush();
+      await this.flush(true);
     } catch {
       /* persistent failure 已上报；此处仅尽力收尾 */
     }

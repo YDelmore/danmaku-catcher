@@ -1,0 +1,2348 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>danmaku-catcher · 弹幕监控台</title>
+<style>
+:root {
+  --bg: #08090b;
+  --sidebar: #0b0d11;
+  --card: #101318;
+  --card-hover: #141820;
+  --surface: #151921;
+  --surface-hi: #1b2029;
+  --border: #232830;
+  --border-soft: #1a1e25;
+  --text: #e8eaee;
+  --muted: #a0a7b3;
+  --muted-2: #6c7380;
+  --accent: #8ba7ff;
+  --accent-solid: #4567e8;
+  --accent-hover: #5275f0;
+  --accent-soft: rgba(139, 167, 255, .11);
+  --green: #4ed8a0;
+  --green-soft: rgba(78, 216, 160, .1);
+  --red: #f0787e;
+  --red-soft: rgba(240, 120, 126, .1);
+  --yellow: #e5b45c;
+  --yellow-soft: rgba(229, 180, 92, .1);
+  --purple: #b6a2ea;
+  --purple-soft: rgba(182, 162, 234, .1);
+  --idle-soft: rgba(160, 167, 179, .09);
+  --r: 9px;
+  --r-sm: 6px;
+  --sw: 228px;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 13.5px; line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #262b34; border-radius: 5px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: #343a45; background-clip: padding-box; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+button, input, select { font: inherit; color: inherit; }
+
+/* ============ 应用壳：侧边栏 + 主区 ============ */
+.app { display: grid; grid-template-columns: var(--sw) minmax(0, 1fr); height: 100vh; }
+
+.sidebar {
+  background: var(--sidebar); border-right: 1px solid var(--border-soft);
+  display: flex; flex-direction: column; height: 100vh; overflow: hidden;
+}
+.sidebar header {
+  display: block; padding: 22px 18px 16px; border-bottom: 1px solid var(--border-soft);
+  position: static; background: transparent; min-height: 0;
+}
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+header .logo { width: 24px; height: 24px; flex: none; }
+header h1 { font-size: 14px; font-weight: 600; letter-spacing: -.01em; white-space: nowrap; }
+
+.daemon-pill {
+  display: flex; align-items: center; gap: 7px; margin-top: 18px;
+  padding: 8px 10px; border-radius: var(--r-sm); font-size: 12px;
+  background: var(--idle-soft); color: var(--muted); white-space: nowrap;
+}
+.daemon-pill.on { background: var(--green-soft); color: var(--green); }
+.daemon-pill.off { background: var(--red-soft); color: var(--red); }
+.daemon-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+
+header .meta {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 7px;
+  margin: 14px 0 0; color: var(--muted-2); font-size: 12px;
+}
+header .meta span { display: flex; align-items: center; gap: 6px; width: 100%; }
+header .meta b { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; margin-left: auto; }
+header .meta b.warn { color: var(--yellow); }
+header .meta b.danger { color: var(--red); }
+
+nav {
+  display: flex; flex-direction: column; gap: 3px; padding: 16px 12px;
+  background: transparent; border: none; overflow: visible; flex: 1;
+}
+nav a {
+  display: flex; align-items: center; gap: 10px;
+  color: var(--muted-2); text-decoration: none;
+  padding: 9px 12px; border-radius: var(--r-sm); font-size: 13px;
+  border: none; margin: 0; transition: background-color .14s, color .14s;
+}
+nav a::before {
+  content: ""; width: 6px; height: 6px; border-radius: 2px;
+  background: currentColor; opacity: .55; flex: none;
+}
+nav a:hover { color: var(--text); background: var(--surface); }
+nav a.active { color: var(--text); background: var(--surface-hi); font-weight: 500; }
+nav a.active::before { background: var(--accent); opacity: 1; }
+
+.side-foot {
+  padding: 14px 18px; border-top: 1px solid var(--border-soft);
+  display: flex; justify-content: space-between; align-items: center;
+  font-size: 11px; color: var(--muted-2);
+}
+.side-foot .ver { font-variant-numeric: tabular-nums; }
+
+main {
+  height: 100vh; overflow-y: auto; padding: 32px 36px 56px;
+  min-width: 0;
+}
+main > * { max-width: 1280px; margin-left: auto; margin-right: auto; }
+
+/* ============ 横幅 ============ */
+.banner {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 11px 14px; margin-bottom: 22px; border-radius: var(--r);
+  border: 1px solid var(--border); background: var(--card); font-size: 13px;
+}
+.banner.warn { border-color: rgba(229,180,92,.3); background: rgba(229,180,92,.06); }
+.banner.danger { border-color: rgba(240,120,126,.3); background: rgba(240,120,126,.06); }
+.banner svg { width: 17px; height: 17px; flex: none; }
+.banner.warn svg { color: var(--yellow); }
+.banner.danger svg { color: var(--red); }
+.banner .b-msg { flex: 1; min-width: 200px; }
+.banner .b-sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+/* ============ 标题 ============ */
+.view-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 22px; }
+.view-head h2 { font-size: 19px; font-weight: 600; line-height: 1.3; letter-spacing: -.02em; }
+.section-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 32px 0 14px;
+}
+.section-head:first-child { margin-top: 0; }
+.section-head h2 {
+  font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 9px;
+}
+.section-head h2::before {
+  content: ""; width: 3px; height: 13px; border-radius: 2px; background: var(--accent);
+}
+.section-head .count { font-size: 12px; color: var(--muted-2); font-weight: 400; font-variant-numeric: tabular-nums; }
+.section-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* ============ 卡片网格 ============ */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+.card {
+  background: var(--card); border: 1px solid var(--border-soft); border-radius: var(--r);
+  padding: 16px 18px; position: relative; overflow: hidden;
+  display: flex; flex-direction: column;
+  transition: border-color .15s, background-color .15s;
+}
+.card:hover { border-color: var(--border); background: var(--card-hover); }
+.card.recording::before, .card.paused::before, .card.error::before {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+}
+.card.recording::before { background: var(--green); }
+.card.paused::before { background: var(--yellow); }
+.card.error::before { background: var(--red); }
+
+.card-head { display: flex; align-items: center; gap: 11px; margin-bottom: 16px; }
+.avatar {
+  width: 40px; height: 40px; border-radius: var(--r-sm); flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 600; color: #fff; position: relative; user-select: none;
+}
+.avatar .live-dot {
+  position: absolute; bottom: -2px; right: -2px; width: 10px; height: 10px;
+  border-radius: 50%; background: var(--green); border: 2px solid var(--card);
+}
+.card-title { min-width: 0; flex: 1; }
+.card-title .name { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-title .sub {
+  font-size: 12px; color: var(--muted-2); margin-top: 3px;
+  display: flex; gap: 6px; align-items: center; min-width: 0;
+}
+.card-title .sub .rid { font-variant-numeric: tabular-nums; }
+.card-title .sub .remark { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.plat-chip {
+  font-size: 11px; padding: 2px 6px; border-radius: 4px;
+  background: var(--surface); border: 1px solid var(--border-soft);
+  color: var(--muted-2); letter-spacing: .04em; text-transform: uppercase; flex: none;
+}
+.state-badge {
+  font-size: 12px; padding: 3px 9px; border-radius: 5px; margin-left: auto; flex: none;
+  display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+}
+.state-recording { background: var(--green-soft); color: var(--green); }
+.state-recording::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; animation: blink 1.8s infinite; }
+.state-idle, .state-offline { background: var(--idle-soft); color: var(--muted); }
+.state-paused { background: var(--yellow-soft); color: var(--yellow); }
+.state-confirm_open, .state-closing { background: var(--purple-soft); color: var(--purple); }
+.state-err { background: var(--red-soft); color: var(--red); }
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+
+.card-note {
+  font-size: 12px; padding: 6px 10px; border-radius: 5px; margin-bottom: 12px; overflow-wrap: anywhere;
+}
+.card-note.err { background: var(--red-soft); color: var(--red); }
+.card-note.stale { background: var(--surface); color: var(--muted); }
+
+.stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 8px; margin-bottom: 14px; }
+.stat { border-left: 1px solid var(--border-soft); padding-left: 10px; }
+.stat .k { color: var(--muted-2); font-size: 11px; margin-bottom: 3px; }
+.stat .v { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.stat .v.on { color: var(--accent); }
+.stat .v.gift { color: var(--yellow); }
+.stat .v.muted { color: var(--muted); font-size: 13px; font-weight: 500; }
+
+.spark-wrap { position: relative; height: 42px; margin-bottom: 12px; }
+canvas.spark { width: 100%; height: 42px; display: block; }
+.spark-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  font-size: 12px; color: var(--muted-2);
+  border-top: 1px dashed var(--border-soft); border-bottom: 1px dashed var(--border-soft);
+}
+.card-actions {
+  display: flex; gap: 7px; align-items: center;
+  border-top: 1px solid var(--border-soft); padding-top: 13px; margin-top: auto;
+}
+
+/* ============ 按钮 / 控件 ============ */
+.btn, .btn-primary, .btn-ghost, .btn-danger, .link-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 32px; padding: 5px 12px; border-radius: var(--r-sm);
+  font-size: 12.5px; cursor: pointer; text-decoration: none; white-space: nowrap;
+  border: 1px solid transparent; transition: background-color .14s, border-color .14s, color .14s;
+}
+.btn { background: var(--surface); border-color: var(--border); color: var(--text); }
+.btn:hover { background: var(--surface-hi); border-color: #343a45; }
+.btn.active { background: var(--accent-soft); border-color: rgba(139,167,255,.35); color: var(--accent); }
+.btn.warn-btn { background: var(--yellow-soft); border-color: rgba(229,180,92,.3); color: var(--yellow); }
+.btn-primary { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; font-weight: 500; }
+.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-primary:disabled, .btn:disabled, .btn-ghost:disabled { opacity: .45; cursor: not-allowed; }
+.btn-ghost { background: transparent; border-color: transparent; color: var(--muted); padding: 5px 10px; }
+.btn-ghost:hover { background: var(--surface); color: var(--text); }
+.btn-danger { background: transparent; border-color: rgba(240,120,126,.28); color: var(--red); }
+.btn-danger:hover { background: var(--red-soft); border-color: rgba(240,120,126,.48); }
+.link-btn { background: transparent; border: none; color: var(--accent); padding: 4px 8px; }
+.link-btn:hover { background: var(--accent-soft); }
+.link-btn.danger { color: var(--red); }
+.link-btn.danger:hover { background: var(--red-soft); }
+.link-btn:disabled { opacity: .4; cursor: not-allowed; }
+.link-btn:disabled:hover { background: transparent; }
+.card-actions .open { margin-left: auto; }
+.btn svg, .btn-primary svg, .btn-ghost svg, .link-btn svg { width: 15px; height: 15px; flex: none; }
+
+.ctrl-input, .ctrl-select {
+  min-height: 34px; background: var(--card); border: 1px solid var(--border);
+  color: var(--text); border-radius: var(--r-sm); padding: 6px 11px; font-size: 13px;
+}
+.ctrl-input::placeholder { color: var(--muted-2); }
+.ctrl-input:focus, .ctrl-select:focus { border-color: var(--accent); outline: none; }
+.ctrl-input[aria-invalid="true"] { border-color: var(--red); }
+
+/* ============ 面板 / 表格 ============ */
+.panel { background: var(--card); border: 1px solid var(--border-soft); border-radius: var(--r); padding: 18px 20px; min-width: 0; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; }
+.panel h3 { font-size: 13px; font-weight: 600; }
+.panel .panel-sub { font-size: 12px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
+
+.table-wrap { width: 100%; overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th {
+  text-align: left; color: var(--muted-2); font-weight: 500;
+  padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: 11.5px;
+  letter-spacing: .03em; text-transform: uppercase; white-space: nowrap;
+}
+td { padding: 11px 12px; border-bottom: 1px solid var(--border-soft); font-variant-numeric: tabular-nums; vertical-align: middle; }
+tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: rgba(255,255,255,.018); }
+th.num, td.num { text-align: right; white-space: nowrap; }
+td.nowrap, td.cell-room { white-space: nowrap; }
+.cell-room-in { display: inline-flex; align-items: center; gap: 6px; }
+.cell-actions { display: inline-flex; align-items: center; gap: 3px; }
+.cell-sep { width: 1px; height: 13px; background: var(--border); margin: 0 4px; }
+
+.tag { font-size: 11.5px; padding: 2px 7px; border-radius: 4px; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.tag.live { background: var(--green-soft); color: var(--green); }
+.tag.done { background: var(--idle-soft); color: var(--muted); }
+.tag.rec { background: var(--yellow-soft); color: var(--yellow); }
+
+.empty { color: var(--muted); text-align: center; padding: 44px 16px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.empty h3 { font-size: 14px; color: var(--text); }
+.empty p { font-size: 13px; color: var(--muted-2); max-width: 44ch; }
+.empty svg { width: 30px; height: 30px; color: var(--muted-2); }
+.pulse { animation: pulse 2s infinite; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: .4; } }
+
+/* ============ 详情 / 管理 ============ */
+.toolbar { display: flex; gap: 10px; align-items: center; margin-bottom: 20px; flex-wrap: wrap; }
+.toolbar .room-heading { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
+.toolbar .room-heading h2 { font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.toolbar .room-meta { color: var(--muted-2); font-size: 13px; }
+.toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.detail { display: grid; grid-template-columns: 340px 1fr; gap: 14px; align-items: start; }
+.side-stack { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.manage-grid { display: grid; grid-template-columns: 320px 1fr; gap: 14px; align-items: start; }
+
+.stream-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.stream-bar .ctrl-input { flex: 1; min-width: 160px; max-width: 280px; }
+.seg { display: inline-flex; background: var(--card); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 2px; }
+.seg button { background: transparent; border: none; color: var(--muted-2); padding: 4px 10px; min-height: 27px; border-radius: 5px; font-size: 12px; cursor: pointer; }
+.seg button:hover { color: var(--text); }
+.seg button.active { background: var(--accent-soft); color: var(--accent); }
+
+.stream-wrap { position: relative; }
+#stream { height: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; padding-right: 4px; }
+.dm-row { padding: 5px 10px; border-radius: 5px; font-size: 13px; display: flex; gap: 8px; align-items: baseline; }
+.dm-row:hover { background: rgba(255,255,255,.022); }
+.dm-row .badge { font-size: 11.5px; padding: 0 6px; border-radius: 4px; background: var(--idle-soft); color: var(--muted); }
+.dm-row .badge.gift { background: var(--yellow-soft); color: var(--yellow); }
+.dm-row .badge.enter { background: var(--purple-soft); color: var(--purple); }
+.dm-row .user { color: var(--accent); max-width: 148px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-row .text { overflow-wrap: anywhere; flex: 1; min-width: 0; }
+.dm-row .text.muted { color: var(--muted); }
+.dm-row .ts { color: var(--muted-2); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.jump-bottom { position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%); display: none; }
+.jump-bottom.show { display: inline-flex; }
+.stream-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border-soft); font-size: 12px; color: var(--muted-2); }
+
+/* ============ 图表 ============ */
+.chart-box { position: relative; margin-top: 6px; }
+.chart-box canvas { width: 100%; height: 180px; display: block; cursor: crosshair; }
+.chart-tip {
+  position: absolute; top: 8px; left: 8px; pointer-events: none; z-index: 4;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
+  padding: 8px 10px; font-size: 12px; display: none; min-width: 150px; font-variant-numeric: tabular-nums;
+}
+.chart-tip .t-head { color: var(--text); font-weight: 600; margin-bottom: 4px; }
+.chart-tip .t-row { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); }
+.chart-tip .t-row b { color: var(--text); }
+.legend { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 10px; }
+.legend button {
+  display: inline-flex; align-items: center; gap: 6px; background: var(--card);
+  border: 1px solid var(--border-soft); color: var(--muted); border-radius: 5px;
+  padding: 4px 9px; min-height: 27px; font-size: 12px; cursor: pointer;
+}
+.legend button:hover { border-color: var(--border); color: var(--text); }
+.legend button.off { opacity: .4; }
+.legend i { width: 9px; height: 9px; border-radius: 2px; flex: none; }
+.title-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.title-list li { display: flex; gap: 10px; font-size: 13px; align-items: baseline; }
+.title-list .t-at { color: var(--muted-2); font-size: 12px; font-variant-numeric: tabular-nums; flex: none; }
+
+/* ============ 弹幕墙 ============ */
+.wall-bar {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 12px; padding: 10px 14px;
+  background: var(--card); border: 1px solid var(--border-soft); border-radius: var(--r);
+}
+.wall-bar label.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); cursor: pointer; min-height: 32px; }
+.wall-bar input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--accent-solid); cursor: pointer; }
+.wall-bar .wall-stat { margin-left: auto; font-size: 12px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
+#wall {
+  position: relative; height: calc(100vh - 190px); min-height: 400px;
+  overflow: hidden; border-radius: var(--r);
+  border: 1px solid var(--border-soft); background: #060709;
+}
+#wall:fullscreen { height: 100vh; border-radius: 0; border: none; }
+#wall .wall-empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted); text-align: center; padding: 24px; pointer-events: none; }
+#wall .wall-empty p { font-size: 13px; color: var(--muted-2); }
+#wall .msg { position: absolute; left: 100%; white-space: nowrap; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; text-shadow: 0 1px 3px #000; animation: wallmove linear forwards; will-change: transform; }
+#wall.paused .msg { animation-play-state: paused; }
+#wall .msg .w-room { font-size: 12px; padding: 1px 6px; border-radius: 4px; background: rgba(139,167,255,.15); border: 1px solid rgba(139,167,255,.28); color: #ccd8ff; text-shadow: none; }
+#wall .msg .w-user { color: var(--muted); font-weight: 400; font-size: .84em; }
+#wall .msg .w-gift-ico { width: 15px; height: 15px; color: var(--yellow); }
+@keyframes wallmove { to { transform: translateX(calc(-100vw - 120%)); } }
+
+/* ============ 表单 / 对话框 ============ */
+.form-col { display: flex; flex-direction: column; gap: 14px; }
+.field { display: flex; flex-direction: column; gap: 5px; }
+.field label { font-size: 13px; color: var(--muted); }
+.field .hint { font-size: 12px; color: var(--muted-2); }
+.form-msg { font-size: 13px; min-height: 20px; }
+.form-msg.err { color: var(--red); background: var(--red-soft); padding: 8px 10px; border-radius: 5px; }
+.form-msg.ok { color: var(--green); background: var(--green-soft); padding: 8px 10px; border-radius: 5px; }
+.form-msg.info { color: var(--muted-2); font-size: 12px; }
+.remark-edit { display: inline-flex; align-items: center; gap: 6px; }
+.remark-edit input { width: 150px; min-height: 30px; padding: 4px 8px; }
+.td-remark, .td-name { min-width: 112px; }
+
+dialog.confirm-dlg {
+  margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--r);
+  background: var(--card); color: var(--text); width: min(420px, calc(100vw - 32px));
+  box-shadow: 0 20px 60px rgba(0,0,0,.55);
+}
+dialog.confirm-dlg::backdrop { background: rgba(0,0,0,.72); backdrop-filter: blur(3px); }
+.dlg-body { padding: 20px 22px 14px; }
+.dlg-body h3 { font-size: 15px; margin-bottom: 8px; }
+.dlg-body p { font-size: 13px; color: var(--muted); }
+.dlg-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 22px 18px; border-top: 1px solid var(--border-soft); }
+#toast-wrap { position: fixed; right: 22px; bottom: 22px; z-index: 40; display: flex; flex-direction: column; gap: 8px; max-width: min(360px, calc(100vw - 32px)); }
+.toast { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 10px 14px; font-size: 13px; display: flex; align-items: center; gap: 10px; }
+.toast.ok { border-color: rgba(78,216,160,.32); }
+.toast.err { border-color: rgba(240,120,126,.38); color: var(--red); }
+
+/* ============ 响应式 ============ */
+@media (max-width: 900px) { .detail, .manage-grid { grid-template-columns: 1fr; } }
+@media (max-width: 720px) {
+  :root { --sw: 68px; }
+  .sidebar header { padding: 18px 12px 14px; }
+  header h1, .daemon-pill span:not(.dot), header .meta, .side-foot { display: none; }
+  header .meta span { display: none; }
+  nav a { justify-content: center; padding: 11px; font-size: 0; gap: 0; }
+  nav a::before { width: 10px; height: 10px; border-radius: 3px; }
+  main { padding: 24px 18px 48px; }
+  .toolbar-right { margin-left: 0; width: 100%; }
+  .toolbar .room-heading { flex-wrap: wrap; width: 100%; }
+  .wall-bar .wall-stat { margin-left: 0; width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+<aside class="sidebar">
+<header>
+  <a class="brand" href="#/">
+    <svg class="logo" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M21 12a8 8 0 0 1-8 8H4l2.5-2.5A8 8 0 1 1 21 12z" stroke="#6aa4ff" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M8 10h8M8 13h5" stroke="#6aa4ff" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
+    <h1>danmaku-catcher</h1>
+  </a>
+  <span class="daemon-pill" id="hd-pill">
+    <span class="dot" aria-hidden="true"></span>
+    <span id="hd-state">连接中…</span>
+  </span>
+  <div class="meta">
+    <span class="hide-sm">PID <b id="hd-pid">–</b></span>
+    <span id="hd-disk-wrap" title="录制目录所在磁盘占用率">磁盘 <b id="hd-disk">–</b></span>
+    <span class="hide-sm"><b id="hd-clock">–</b></span>
+  </div>
+</header>
+<nav aria-label="主导航">
+  <a href="#/" data-nav="monitor" class="active" aria-current="page">监控总览</a>
+  <a href="#/wall" data-nav="wall">弹幕墙</a>
+  <a href="#/manage" data-nav="manage">房间管理</a>
+</nav>
+  <div class="side-foot"><span>danmaku-catcher</span><span class="ver">v0.1</span></div>
+</aside>
+<main id="main"></main>
+</div>
+
+<dialog id="confirm-dlg" class="confirm-dlg" aria-labelledby="dlg-title" aria-describedby="dlg-desc">
+  <div class="dlg-body">
+    <h3 id="dlg-title">确认操作</h3>
+    <p id="dlg-desc"></p>
+  </div>
+  <div class="dlg-foot">
+    <button type="button" class="btn" id="dlg-cancel">取消</button>
+    <button type="button" class="btn-primary" id="dlg-ok">确认</button>
+  </div>
+</dialog>
+
+<div id="toast-wrap" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<script>
+"use strict";
+
+// ================= 全局状态 =================
+const S = {
+  route: { name: "monitor" },
+  overview: null,
+  roomMeta: {},         // "platform/roomId" -> { owner, remark, state, regId, paused }
+  cursors: {},          // "platform/roomId" -> { base, offset, initialized }
+  buffer: {},           // "platform/roomId" -> Event[]
+  filter: "",
+  typeFilter: "all",    // all | chat | gift | enter
+  autoScroll: true,
+  unseenCount: 0,
+  wallOn: false,
+  wallPaused: false,
+  wallRoom: "all",
+  wallRooms: new Map(),
+  wallShowGift: true,
+  wallLanes: [],
+  wallCount: 0,
+  timerOverview: null,
+  timerTail: null,
+  timerRoomStats: null,
+  clockTimer: null,
+  cardEls: {},
+  cardSig: {},
+  pendingOps: {},       // "platform/roomId" -> { until, target }
+  renderRoomPause: null, // 房间页暂停按钮的重绘函数（随进程上/下线刷新）
+  historyFilter: "all",
+  historyRows: [],
+  activeChart: null,    // { cleanup() }
+};
+
+const $ = (sel, el) => (el || document).querySelector(sel);
+const $$ = (sel, el) => [...(el || document).querySelectorAll(sel)];
+const main = $("#main");
+
+// ================= SVG 图标（禁止使用 Emoji 作为图标） =================
+const ICO = {
+  back: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>`,
+  play: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg>`,
+  pause: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>`,
+  refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>`,
+  warn: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
+  gift: `<svg class="w-gift-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 12 20 22 4 22 4 12"/><rect x="2" y="7" width="20" height="5"/><line x1="12" y1="22" x2="12" y2="7"/><path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z"/><path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z"/></svg>`,
+  fullscreen: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>`,
+  inbox: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>`,
+  arrowRight: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>`,
+};
+
+// ================= 工具函数 =================
+const fmtNum = (n) => {
+  if (n == null || Number.isNaN(Number(n))) return "–";
+  const v = Number(n);
+  if (v >= 1e8) return (v / 1e8).toFixed(2) + "亿";
+  if (v >= 1e4) return (v / 1e4).toFixed(1) + "万";
+  return v.toLocaleString("zh-CN");
+};
+const fmtTime = (ms) => {
+  if (!ms) return "–";
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+const fmtDur = (ms) => {
+  if (ms == null || ms < 0) return "–";
+  const s = Math.floor(ms / 1000);
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h > 0 ? `${h}小时${m}分` : `${m}分${String(s % 60).padStart(2, "0")}秒`;
+};
+const fmtElapsed = (sec) => {
+  sec = Math.max(0, Math.floor(sec || 0));
+  const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+};
+const fmtBytes = (b) => {
+  if (!b) return "–";
+  if (b >= 1e9) return (b / 1e9).toFixed(2) + " GB";
+  if (b >= 1e6) return (b / 1e6).toFixed(1) + " MB";
+  return Math.max(1, Math.round(b / 1e3)) + " KB";
+};
+const fmtClock = (ms) => {
+  if (!ms) return "–";
+  const d = new Date(ms);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+};
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const avatarColor = (name) => {
+  const palette = ["#2563eb", "#0f766e", "#047857", "#b45309", "#be123c", "#6d28d9", "#0369a1", "#c2410c"];
+  let h = 0;
+  for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) & 0xffff;
+  return palette[h % palette.length];
+};
+
+const STATE_LABEL = {
+  recording: "录制中",
+  paused: "已暂停",
+  confirm_open: "确认开播",
+  closing: "确认下播",
+  idle: "待播",
+  error: "探测异常",
+};
+
+function stateMeta(st, running) {
+  const rawLabel = STATE_LABEL[st] || st || "未知";
+  if (!running) {
+    return { cls: "state-offline", text: "离线" };
+  }
+  const cls = st === "recording" ? "state-recording"
+    : st === "paused" ? "state-paused"
+    : st === "error" ? "state-err"
+    : (st === "confirm_open" || st === "closing") ? "state-confirm_open"
+    : "state-idle";
+  return { cls, text: rawLabel };
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `${path} -> HTTP ${r.status}`);
+  return data;
+}
+
+function toast(msg, kind = "ok", durationMs = 3600) {
+  const wrap = $("#toast-wrap");
+  if (!wrap) return;
+  const el = document.createElement("div");
+  el.className = `toast ${kind}`;
+  el.textContent = msg;
+  wrap.appendChild(el);
+  let timer = setTimeout(remove, durationMs);
+  function remove() { el.remove(); }
+  el.addEventListener("mouseenter", () => clearTimeout(timer));
+  el.addEventListener("mouseleave", () => { timer = setTimeout(remove, 1600); });
+}
+
+function confirmAction({ title, desc, okText = "确认", danger = false }) {
+  const dlg = $("#confirm-dlg");
+  if (!dlg || typeof dlg.showModal !== "function") {
+    return Promise.resolve(window.confirm(`${title}\n${desc}`));
+  }
+  $("#dlg-title").textContent = title;
+  $("#dlg-desc").textContent = desc;
+  const okBtn = $("#dlg-ok");
+  const cancelBtn = $("#dlg-cancel");
+  okBtn.textContent = okText;
+  okBtn.className = danger ? "btn-danger" : "btn-primary";
+  return new Promise((resolve) => {
+    const finish = (v) => {
+      okBtn.removeEventListener("click", onOk);
+      cancelBtn.removeEventListener("click", onCancel);
+      dlg.removeEventListener("cancel", onCancel);
+      if (dlg.open) dlg.close();
+      resolve(v);
+    };
+    const onOk = () => finish(true);
+    const onCancel = (e) => { if (e && e.preventDefault) e.preventDefault(); finish(false); };
+    okBtn.addEventListener("click", onOk);
+    cancelBtn.addEventListener("click", onCancel);
+    dlg.addEventListener("cancel", onCancel);
+    dlg.showModal();
+  });
+}
+
+// ================= 顶栏心跳（所有视图持续刷新） =================
+async function pollHeaderOverview() {
+  try {
+    const prevRunning = S.overview ? !!S.overview.running : null;
+    const ov = await api("/api/overview");
+    S.overview = ov;
+    applyHeader(ov);
+    for (const r of ov.rooms ?? []) {
+      const key = `${r.platform}/${r.roomId}`;
+      S.roomMeta[key] = {
+        owner: r.room_owner || S.roomMeta[key]?.owner || null,
+        remark: r.remark ?? S.roomMeta[key]?.remark ?? null,
+        state: r.state,
+        regId: r.reg_id ?? S.roomMeta[key]?.regId ?? null,
+        paused: !!r.recordingPaused,
+      };
+    }
+    if (S.route.name === "monitor") {
+      updateMonitorWithOverview(ov);
+      if (S.historyRows.length && prevRunning !== !!ov.running) renderHistoryRows();
+    } else if (S.route.name === "room" && prevRunning !== !!ov.running) {
+      // 进程上线/离线：房间页的暂停按钮与统计标签跟着变
+      S.renderRoomPause?.();
+      if (S.timerRoomStats) void pollRoomStats(S.route.platform, S.route.roomId);
+    }
+    return ov;
+  } catch (e) {
+    const pill = $("#hd-pill");
+    if (pill) {
+      pill.className = "daemon-pill off";
+      $("#hd-state").textContent = "服务不可达";
+    }
+    if (S.route.name === "monitor" && !$("#monitor-grid")) {
+      main.innerHTML = `<div class="panel"><div class="empty">${ICO.warn}<h3>无法连接控制台服务</h3><p>${esc(e.message)}</p><button type="button" class="btn-primary" id="retry-ov">重试</button></div></div>`;
+      $("#retry-ov")?.addEventListener("click", () => void pollHeaderOverview());
+    }
+    return null;
+  }
+}
+
+function applyHeader(ov) {
+  const pill = $("#hd-pill");
+  const stEl = $("#hd-state");
+  if (!pill || !stEl) return;
+  pill.className = "daemon-pill " + (ov.running ? "on" : "off");
+  stEl.textContent = ov.running ? "运行中" : "未运行";
+  pill.title = ov.heartbeat_age_sec != null
+    ? `上次心跳 ${ov.heartbeat_age_sec} 秒前`
+    : "尚未检测到录制进程心跳";
+  $("#hd-pid").textContent = ov.pid ?? "–";
+  const diskEl = $("#hd-disk");
+  const diskWrap = $("#hd-disk-wrap");
+  if (ov.disk) {
+    const pct = ov.disk.usagePct;
+    diskEl.textContent = pct.toFixed(1) + "%";
+    const warn = ov.disk_warn_pct ?? 85;
+    const stop = ov.disk_stop_pct ?? 95;
+    diskEl.className = pct >= stop ? "danger" : pct >= warn ? "warn" : "";
+    if (diskWrap) {
+      diskWrap.title = `剩余 ${fmtBytes(ov.disk.free)} / 共 ${fmtBytes(ov.disk.total)}（告警 ${warn}% · 停录 ${stop}%）`;
+    }
+  } else {
+    diskEl.textContent = "–";
+    diskEl.className = "";
+  }
+}
+
+// ================= 监控总览 =================
+async function renderMonitorView() {
+  S.cardEls = {};
+  S.cardSig = {};
+  main.innerHTML = `
+    <div id="ov-banner"></div>
+    <div class="section-head">
+      <h2>监控房间 <span class="count" id="room-count"></span></h2>
+      <div class="section-tools">
+        <a class="btn" href="#/manage">管理房间</a>
+      </div>
+    </div>
+    <div id="monitor-area"><div class="panel"><div class="empty pulse">正在加载房间状态…</div></div></div>
+    <div class="section-head">
+      <h2>历史场次 <span class="count" id="sess-count"></span></h2>
+      <div class="section-tools">
+        <select class="ctrl-select" id="hist-room" aria-label="按房间筛选历史场次">
+          <option value="all">全部房间</option>
+        </select>
+        <button type="button" class="btn" id="hist-refresh">${ICO.refresh}刷新</button>
+      </div>
+    </div>
+    <div class="panel"><div id="sessions-table"><div class="empty pulse">正在加载历史场次…</div></div></div>`;
+
+  $("#hist-room").addEventListener("change", (e) => {
+    S.historyFilter = e.target.value;
+    renderHistoryRows();
+  });
+  $("#hist-refresh").addEventListener("click", () => void loadHistoryTable(true));
+
+  if (S.overview) updateMonitorWithOverview(S.overview);
+  await Promise.all([pollHeaderOverview(), loadHistoryTable(false)]);
+}
+
+function updateMonitorWithOverview(ov) {
+  const bannerWrap = $("#ov-banner");
+  const area = $("#monitor-area");
+  if (!area || !bannerWrap) return;
+
+  // 状态提示横幅：录制进程离线 / 目录不存在
+  let bannerHtml = "";
+  if (ov.root_exists === false) {
+    bannerHtml = `<div class="banner danger">${ICO.warn}<div class="b-msg"><strong>存储目录不可访问</strong><div class="b-sub">路径 ${esc(ov.storage_root)} 不存在或尚未初始化。</div></div></div>`;
+  } else if (!ov.running) {
+    const sub = ov.heartbeat_age_sec != null
+      ? `上次心跳距今 ${ov.heartbeat_age_sec} 秒，卡片展示的是退出前的快照，请检查 danmaku-catcher record 进程。`
+      : `尚未检测到录制守护进程心跳；启动 danmaku-catcher record 后会自动上线。`;
+    bannerHtml = `<div class="banner warn">${ICO.warn}<div class="b-msg"><strong>录制进程未运行</strong><div class="b-sub">${esc(sub)}</div></div></div>`;
+  }
+  bannerWrap.innerHTML = bannerHtml;
+
+  const rooms = ov.rooms ?? [];
+  const cnt = $("#room-count");
+  if (cnt) {
+    const recN = ov.running ? rooms.filter((r) => r.state === "recording").length : 0;
+    cnt.textContent = rooms.length ? `共 ${rooms.length} 间${recN ? ` · ${recN} 间录制中` : ""}` : "共 0 间";
+  }
+
+  if (!rooms.length) {
+    S.cardEls = {};
+    S.cardSig = {};
+    area.innerHTML = `
+      <div class="panel">
+        <div class="empty">
+          ${ICO.inbox}
+          <h3>暂无监控中的房间</h3>
+          <p>在房间管理中添加虎牙房间号后，录制进程将在 30 秒内热加载并开始探测开播。</p>
+          <a class="btn-primary" href="#/manage">前往添加房间</a>
+        </div>
+      </div>`;
+    return;
+  }
+
+  let grid = $("#monitor-grid");
+  if (!grid) {
+    area.innerHTML = `<div class="grid" id="monitor-grid"></div>`;
+    grid = $("#monitor-grid");
+  }
+  updateCardsIncremental(ov, grid);
+}
+
+function updateCardsIncremental(ov, grid) {
+  const seen = new Set();
+  const now = Date.now();
+  for (const r of ov.rooms ?? []) {
+    const key = `${r.platform}/${r.roomId}`;
+    seen.add(key);
+    // 暂停/恢复已提交：等录制进程（30 秒热加载）把新状态写回心跳后再解除“等待生效”
+    const pend = S.pendingOps[key];
+    if (pend && (pend.until < now || !!r.recordingPaused === pend.target)) delete S.pendingOps[key];
+    const isPending = !!S.pendingOps[key];
+    const tlKeys = r.danma_timeline ? Object.keys(r.danma_timeline).length : 0;
+    const sig = JSON.stringify([
+      ov.running, r.state, r.online_now, r.danmu_total, r.interact_users,
+      r.gift_total_value, r.room_owner, r.remark, r.session_start, r.session_closed,
+      r.recordingPaused, r.lastError, tlKeys, isPending,
+    ]);
+    let els = S.cardEls[key];
+    if (!els) {
+      els = buildCard(key, r);
+      S.cardEls[key] = els;
+      grid.appendChild(els.root);
+    }
+    if (S.cardSig[key] === sig) continue;
+    S.cardSig[key] = sig;
+
+    const st = r.state;
+    const liveRec = !!ov.running && st === "recording";
+    const meta = stateMeta(st, !!ov.running);
+    els.badge.className = "state-badge " + meta.cls;
+    els.badge.textContent = meta.text;
+    els.root.classList.toggle("recording", liveRec);
+    els.root.classList.toggle("paused", !!ov.running && (st === "paused" || !!r.recordingPaused));
+    els.root.classList.toggle("error", !!ov.running && st === "error");
+    els.liveDot.style.display = liveRec ? "" : "none";
+
+    const owner = r.room_owner || `房间 ${r.roomId}`;
+    els.avatarChar.textContent = owner.slice(0, 1);
+    els.avatar.style.background = avatarColor(owner);
+    els.name.textContent = owner;
+    els.name.title = owner;
+    els.sub.innerHTML = `<span class="plat-chip">${esc(r.platform)}</span><span class="rid">${esc(r.roomId)}</span>${r.remark ? `<span class="remark" title="${esc(r.remark)}">· ${esc(r.remark)}</span>` : ""}`;
+
+    // 状态说明条：进程离线（数据是退出前的快照）/ 错误详情 / “上一场数据”提示
+    if (!ov.running) {
+      els.note.className = "card-note stale";
+      els.note.textContent = `录制进程离线前上报：${STATE_LABEL[st] || st || "未知"}${ov.heartbeat_ts ? `（${fmtTime(ov.heartbeat_ts)}）` : ""}`;
+      els.note.style.display = "";
+    } else if (st === "error" && r.lastError) {
+      els.note.className = "card-note err";
+      els.note.textContent = `错误：${r.lastError}`;
+      els.note.style.display = "";
+    } else if (r.session_closed && !liveRec && r.session_start) {
+      els.note.className = "card-note stale";
+      els.note.textContent = "当前未开播，以下为最近一场录制统计";
+      els.note.style.display = "";
+    } else {
+      els.note.style.display = "none";
+    }
+
+    els.onlineK.textContent = ov.running ? "当前在线" : "最后在线";
+    els.online.textContent = fmtNum(r.online_now);
+    els.danmu.textContent = fmtNum(r.danmu_total);
+    els.users.textContent = fmtNum(r.interact_users);
+    els.gift.textContent = fmtNum(r.gift_total_value);
+    els._sessionStart = liveRec ? r.session_start : null;
+    els.dur.textContent = liveRec && r.session_start ? fmtDur(Date.now() - r.session_start) : "–";
+    els.since.textContent = r.session_start ? fmtTime(r.session_start) : "–";
+
+    els.pauseBtn.disabled = isPending || !ov.running;
+    els.pauseBtn.title = ov.running ? "" : "录制进程未运行，暂停/恢复暂不生效";
+    els.pauseBtn.className = "btn pause" + (r.recordingPaused ? " warn-btn" : "");
+    els.pauseBtn.textContent = isPending ? "等待生效…" : (r.recordingPaused ? "恢复录制" : "暂停录制");
+    els.platform = r.platform;
+    els.roomId = r.roomId;
+    els.owner = r.room_owner;
+    els.regId = r.reg_id ?? null;
+
+    if (r.danma_timeline && Object.keys(r.danma_timeline).length) {
+      els.sparkEmpty.style.display = "none";
+      drawSparkline(els.spark, Object.entries(r.danma_timeline).map(([b, v]) => [Number(b) * 10, Number(v)]).sort((a, b) => a[0] - b[0]));
+    } else {
+      void drawSparkFallback(els.spark, els.sparkEmpty, key);
+    }
+  }
+  for (const [key, els] of Object.entries(S.cardEls)) {
+    if (!seen.has(key)) {
+      if (els._timer) clearInterval(els._timer);
+      els.root.remove();
+      delete S.cardEls[key];
+      delete S.cardSig[key];
+    }
+  }
+}
+
+function buildCard(key, r) {
+  const root = document.createElement("article");
+  root.className = "card";
+  root.innerHTML = `
+    <div class="card-head">
+      <div class="avatar"><span class="avatar-char"></span><span class="live-dot" style="display:none"></span></div>
+      <div class="card-title">
+        <div class="name"></div>
+        <div class="sub"></div>
+      </div>
+      <span class="state-badge"></span>
+    </div>
+    <div class="card-note" style="display:none"></div>
+    <div class="stat-grid">
+      <div class="stat"><div class="k">当前在线</div><div class="v on">–</div></div>
+      <div class="stat"><div class="k">弹幕总数</div><div class="v">–</div></div>
+      <div class="stat"><div class="k">礼物价值</div><div class="v gift">–</div></div>
+      <div class="stat"><div class="k">互动用户</div><div class="v">–</div></div>
+      <div class="stat"><div class="k">本场时长</div><div class="v muted">–</div></div>
+      <div class="stat"><div class="k">场次开始</div><div class="v muted">–</div></div>
+    </div>
+    <div class="spark-wrap">
+      <canvas class="spark" aria-label="本场弹幕趋势图"></canvas>
+      <div class="spark-empty">暂无本场弹幕趋势</div>
+    </div>
+    <div class="card-actions">
+      <button type="button" class="btn pause"></button>
+      <a class="link-btn open" href="#/room/${encodeURIComponent(r.platform)}/${encodeURIComponent(r.roomId)}">进入房间${ICO.arrowRight}</a>
+    </div>`;
+  const els = {
+    root, key,
+    platform: r.platform,
+    roomId: r.roomId,
+    owner: r.room_owner,
+    regId: r.reg_id ?? null,
+    avatar: $(".avatar", root),
+    avatarChar: $(".avatar-char", root),
+    liveDot: $(".live-dot", root),
+    name: $(".name", root),
+    sub: $(".sub", root),
+    badge: $(".state-badge", root),
+    note: $(".card-note", root),
+    onlineK: $(".stat:nth-child(1) .k", root),
+    online: $(".stat:nth-child(1) .v", root),
+    danmu: $(".stat:nth-child(2) .v", root),
+    gift: $(".stat:nth-child(3) .v", root),
+    users: $(".stat:nth-child(4) .v", root),
+    dur: $(".stat:nth-child(5) .v", root),
+    since: $(".stat:nth-child(6) .v", root),
+    pauseBtn: $(".pause", root),
+    spark: $("canvas.spark", root),
+    sparkEmpty: $(".spark-empty", root),
+    _sessionStart: null,
+    _timer: null,
+  };
+  els._timer = setInterval(() => {
+    if (S.cardEls[key] === els && document.contains(root) && els._sessionStart) {
+      els.dur.textContent = fmtDur(Date.now() - els._sessionStart);
+    }
+  }, 30_000);
+  els.pauseBtn.addEventListener("click", () => void toggleRecord(els));
+  return els;
+}
+
+async function toggleRecord(els) {
+  try {
+    let rowId = els.regId;
+    let paused = false;
+    if (rowId == null) {
+      const { rooms } = await api("/api/manage/rooms");
+      const row = rooms.find((x) => x.platform === els.platform && x.room_id === els.roomId);
+      if (!row) { toast("未在注册表中找到该房间", "err"); return; }
+      rowId = row.id;
+      paused = !!row.recording_paused;
+    } else {
+      const meta = S.roomMeta[els.key];
+      paused = !!meta?.paused;
+    }
+    if (!paused) {
+      const ok = await confirmAction({
+        title: `暂停 ${els.owner || els.roomId} 的录制？`,
+        desc: "当前正在录制的场次将立即收尾并保存，后台探测会继续运行，随时可以恢复录制。",
+        okText: "暂停录制",
+      });
+      if (!ok) return;
+    }
+    await api(`/api/manage/rooms/${paused ? "resume" : "pause"}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: rowId }),
+    });
+    S.pendingOps[els.key] = { until: Date.now() + 35_000, target: !paused };
+    if (S.overview) updateMonitorWithOverview(S.overview);
+    toast(paused ? "已恢复录制，录制进程将在 30 秒内生效" : "已暂停录制，录制进程将在 30 秒内生效");
+  } catch (e) {
+    toast(`操作失败：${e.message}`, "err");
+  }
+}
+
+async function drawSparkFallback(cv, emptyEl, key) {
+  if (!cv || !document.contains(cv)) return;
+  const [platform, roomId] = key.split("/");
+  try {
+    const { sessions } = await api(`/api/rooms/${encodeURIComponent(platform)}/${encodeURIComponent(roomId)}/sessions`);
+    const cur = sessions.find((s) => !s.closed) || sessions[0];
+    if (!cur) { emptyEl.style.display = "flex"; clearCanvas(cv); return; }
+    const detail = await api(`/api/sessions/${encodeURIComponent(platform)}/${encodeURIComponent(roomId)}/${encodeURIComponent(cur.base)}?fields=stats`);
+    const tl = detail.stats?.timelines?.danma;
+    const pts = tl ? Object.entries(tl).map(([b, v]) => [Number(b) * 10, Number(v)]).sort((a, b) => a[0] - b[0]) : [];
+    if (!pts.length) { emptyEl.style.display = "flex"; clearCanvas(cv); return; }
+    emptyEl.style.display = "none";
+    drawSparkline(cv, pts);
+  } catch {
+    emptyEl.style.display = "flex";
+    clearCanvas(cv);
+  }
+}
+
+function clearCanvas(cv) {
+  const ctx = cv.getContext("2d");
+  if (ctx) ctx.clearRect(0, 0, cv.width, cv.height);
+}
+
+function drawSparkline(cv, points) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth || 280;
+  const h = 48;
+  cv.width = Math.round(w * dpr);
+  cv.height = Math.round(h * dpr);
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  if (!points.length) return;
+  const maxV = Math.max(...points.map((p) => p[1]), 1);
+  const t0 = points[0][0], t1 = Math.max(points[points.length - 1][0], t0 + 1);
+  const x = (t) => ((t - t0) / (t1 - t0)) * (w - 2) + 1;
+  const y = (v) => h - 4 - (v / maxV) * (h - 10);
+  ctx.beginPath();
+  ctx.moveTo(x(points[0][0]), h - 2);
+  for (const [t, v] of points) ctx.lineTo(x(t), y(v));
+  ctx.lineTo(x(points[points.length - 1][0]), h - 2);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "rgba(106, 164, 255, .34)");
+  grad.addColorStop(1, "rgba(106, 164, 255, .02)");
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.beginPath();
+  points.forEach(([t, v], i) => (i ? ctx.lineTo(x(t), y(v)) : ctx.moveTo(x(t), y(v))));
+  ctx.strokeStyle = "#6aa4ff";
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+}
+
+// ---- 历史场次表（优先 /api/history，兼容降级） ----
+async function loadHistoryTable(showToast) {
+  const wrap = $("#sessions-table");
+  if (!wrap) return;
+  const btn = $("#hist-refresh");
+  if (btn) btn.disabled = true;
+  try {
+    let rows = [];
+    try {
+      const h = await api("/api/history?limit=100");
+      rows = h.sessions ?? [];
+    } catch {
+      const data = await api("/api/rooms");
+      for (const r of data.rooms ?? []) {
+        const { sessions } = await api(`/api/rooms/${encodeURIComponent(r.platform)}/${encodeURIComponent(r.roomId)}/sessions`);
+        for (const s of sessions.slice(0, 15)) rows.push({ ...s, platform: r.platform, roomId: r.roomId });
+      }
+      rows.sort((a, b) => b.startMs - a.startMs);
+    }
+    S.historyRows = rows;
+    populateHistoryRoomSelect(rows);
+    renderHistoryRows();
+    if (showToast) toast("历史场次已刷新");
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty">${ICO.warn}<h3>历史场次加载失败</h3><p>${esc(e.message)}</p><button type="button" class="btn" id="retry-hist">重试</button></div>`;
+    $("#retry-hist")?.addEventListener("click", () => void loadHistoryTable(false));
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function populateHistoryRoomSelect(rows) {
+  const sel = $("#hist-room");
+  if (!sel) return;
+  const map = new Map();
+  for (const s of rows) {
+    const k = `${s.platform}/${s.roomId}`;
+    if (!map.has(k)) map.set(k, s.session?.user_name || S.roomMeta[k]?.owner || s.roomId);
+  }
+  const cur = S.historyFilter;
+  sel.innerHTML = `<option value="all">全部房间（${map.size}）</option>` +
+    [...map.entries()].map(([k, name]) => `<option value="${esc(k)}">${esc(name)}（${esc(k)}）</option>`).join("");
+  if (cur !== "all" && map.has(cur)) sel.value = cur;
+  else { sel.value = "all"; S.historyFilter = "all"; }
+}
+
+function renderHistoryRows() {
+  const wrap = $("#sessions-table");
+  if (!wrap) return;
+  const all = S.historyRows;
+  const filtered = S.historyFilter === "all" ? all : all.filter((s) => `${s.platform}/${s.roomId}` === S.historyFilter);
+  const shown = filtered.slice(0, 50);
+  const cnt = $("#sess-count");
+  if (cnt) {
+    cnt.textContent = filtered.length > shown.length
+      ? `展示最近 ${shown.length} 场 / 共 ${filtered.length} 场`
+      : `共 ${filtered.length} 场`;
+  }
+  if (!shown.length) {
+    wrap.innerHTML = `<div class="empty"><h3>暂无录制场次</h3><p>检测到房间开播并完成录制后，历史场次会显示在这里。</p></div>`;
+    return;
+  }
+  wrap.innerHTML = `
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>房间</th><th>主播</th><th>开始时间</th>
+            <th class="num">弹幕</th><th class="num">礼物</th><th class="num">峰值在线</th><th class="num">大小</th>
+            <th>状态</th><th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${shown.map((s) => {
+            const p = encodeURIComponent(s.platform), r = encodeURIComponent(s.roomId), b = encodeURIComponent(s.base);
+            const sum = s.summary ?? {};
+            const owner = s.session?.user_name ?? S.roomMeta[`${s.platform}/${s.roomId}`]?.owner ?? "–";
+            return `<tr>
+              <td class="cell-room"><span class="cell-room-in"><span class="plat-chip">${esc(s.platform)}</span><span>${esc(s.roomId)}</span></span></td>
+              <td title="${esc(owner)}">${esc(owner)}</td>
+              <td class="nowrap">${fmtTime(s.startMs)}</td>
+              <td class="num">${fmtNum(sum.danmu_count)}</td>
+              <td class="num">${fmtNum(sum.gift_total_value)}</td>
+              <td class="num">${fmtNum(sum.peak_online)}</td>
+              <td class="num">${fmtBytes((s.xmlBytes || 0) + (s.jsonlBytes || 0))}</td>
+              <td class="nowrap">${s.closed ? '<span class="tag done">已结束</span>' : (S.overview && !S.overview.running ? '<span class="tag rec">未闭合</span>' : '<span class="tag live">录制中</span>')}${s.recovered ? ' <span class="tag rec">恢复</span>' : ""}</td>
+              <td class="nowrap">
+                <div class="cell-actions">
+                  <a class="link-btn" href="#/room/${p}/${r}/session/${b}">详情</a>
+                  <a class="link-btn" href="player.html?p=${p}&r=${r}&b=${b}">播放</a>
+                </div>
+              </td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table>
+    </div>`;
+}
+
+// ================= 房间详情 =================
+let rmStatsSig = "";
+let rmCurrentBase = null;
+
+async function renderRoomView(platform, roomId) {
+  const key = `${platform}/${roomId}`;
+  S.cursors[key] = { base: null, offset: 0, initialized: false };
+  S.buffer[key] = [];
+  S.filter = "";
+  S.typeFilter = "all";
+  S.autoScroll = true;
+  S.unseenCount = 0;
+  rmStatsSig = "";
+  rmCurrentBase = null;
+
+  const owner = S.roomMeta[key]?.owner || `房间 ${roomId}`;
+  main.innerHTML = `
+    <div class="toolbar">
+      <a class="btn-ghost" href="#/">${ICO.back}返回总览</a>
+      <div class="room-heading">
+        <span class="plat-chip">${esc(platform)}</span>
+        <h2 id="rm-title">${esc(owner)}</h2>
+        <span class="room-meta">${esc(roomId)}</span>
+      </div>
+      <span class="room-meta" id="rm-state">读取中…</span>
+      <div class="toolbar-right">
+        <button type="button" class="btn" id="rm-pause" style="display:none"></button>
+        <a class="btn-primary" id="rm-player" href="#" style="display:none">${ICO.play}弹幕播放器</a>
+      </div>
+    </div>
+    <div class="detail">
+      <div class="side-stack">
+        <section class="panel" aria-labelledby="rm-stat-h">
+          <div class="panel-head">
+            <h3 id="rm-stat-h">实时统计</h3>
+            <span class="panel-sub" id="rm-stat-sub"></span>
+          </div>
+          <div class="stat-grid" style="grid-template-columns:1fr 1fr" id="rm-stats">
+            <div class="stat"><div class="k">当前在线</div><div class="v on">–</div></div>
+            <div class="stat"><div class="k">峰值在线</div><div class="v">–</div></div>
+            <div class="stat"><div class="k">弹幕总数</div><div class="v">–</div></div>
+            <div class="stat"><div class="k">互动用户</div><div class="v">–</div></div>
+            <div class="stat"><div class="k">礼物</div><div class="v gift">–</div></div>
+            <div class="stat"><div class="k">进场事件</div><div class="v">–</div></div>
+          </div>
+          <div class="chart-box" id="rm-chart-box">
+            <canvas id="rm-chart" aria-label="弹幕速率、在线人数与礼物趋势图"></canvas>
+            <div class="chart-tip" id="rm-chart-tip"></div>
+            <div class="legend" id="rm-legend"></div>
+          </div>
+        </section>
+        <section class="panel" id="rm-titles-panel" style="display:none" aria-labelledby="rm-titles-h">
+          <div class="panel-head"><h3 id="rm-titles-h">标题变更记录</h3></div>
+          <ul class="title-list" id="rm-titles"></ul>
+        </section>
+      </div>
+      <section class="panel" style="display:flex;flex-direction:column" aria-labelledby="rm-stream-h">
+        <div class="panel-head">
+          <h3 id="rm-stream-h">实时弹幕流</h3>
+          <span class="panel-sub" id="rm-stream-cnt">等待数据…</span>
+        </div>
+        <div class="stream-bar">
+          <input type="search" class="ctrl-input" id="f-key" placeholder="筛选关键词或用户名…" aria-label="筛选关键词或用户名">
+          <div class="seg" role="group" aria-label="事件类型筛选">
+            <button type="button" data-tf="all" class="active">全部</button>
+            <button type="button" data-tf="chat">仅弹幕</button>
+            <button type="button" data-tf="gift">礼物</button>
+            <button type="button" data-tf="enter">进场</button>
+          </div>
+        </div>
+        <div class="stream-wrap">
+          <div id="stream" aria-live="off"></div>
+          <button type="button" class="btn-primary jump-bottom" id="jump-bottom">回到底部查看新弹幕</button>
+        </div>
+        <div class="stream-foot">
+          <span id="rm-stream-hint">最新弹幕自动滚动到底部；向上滚动时自动暂停跟随</span>
+          <button type="button" class="link-btn" id="clear-filter" style="display:none">清除筛选</button>
+        </div>
+      </section>
+    </div>`;
+
+  const box = $("#stream");
+  const jumpBtn = $("#jump-bottom");
+  const clearBtn = $("#clear-filter");
+
+  const applyFilter = () => {
+    S.filter = $("#f-key").value.trim();
+    clearBtn.style.display = (S.filter || S.typeFilter !== "all") ? "" : "none";
+    rerenderLiveStream(key);
+  };
+  const keyInput = $("#f-key");
+  keyInput.addEventListener("input", applyFilter);
+  keyInput.addEventListener("search", applyFilter);
+  keyInput.addEventListener("change", applyFilter);
+  $$("[data-tf]").forEach((btn) => btn.addEventListener("click", () => {
+    $$("[data-tf]").forEach((b) => b.classList.remove("active"));
+    btn.classList.add("active");
+    S.typeFilter = btn.dataset.tf;
+    applyFilter();
+  }));
+  clearBtn.addEventListener("click", () => {
+    $("#f-key").value = "";
+    S.typeFilter = "all";
+    $$("[data-tf]").forEach((b) => b.classList.toggle("active", b.dataset.tf === "all"));
+    applyFilter();
+  });
+
+  box.addEventListener("scroll", () => {
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 36;
+    S.autoScroll = atBottom;
+    if (atBottom) {
+      S.unseenCount = 0;
+      jumpBtn.classList.remove("show");
+    }
+  });
+  jumpBtn.addEventListener("click", () => {
+    S.autoScroll = true;
+    S.unseenCount = 0;
+    jumpBtn.classList.remove("show");
+    box.scrollTop = box.scrollHeight;
+  });
+
+  // 暂停/恢复按钮（从管理表同步当前房间状态）
+  void setupRoomPauseButton(platform, roomId);
+
+  startTail(key, true);
+  await pollRoomStats(platform, roomId);
+  S.timerRoomStats = setInterval(() => void pollRoomStats(platform, roomId), 10_000);
+}
+
+async function setupRoomPauseButton(platform, roomId) {
+  const btn = $("#rm-pause");
+  if (!btn) return;
+  try {
+    const { rooms } = await api("/api/manage/rooms");
+    const row = rooms.find((x) => x.platform === platform && x.room_id === roomId);
+    // 请求返回时可能已切走页面
+    if (!row || !document.contains(btn)) return;
+    let curPaused = !!row.recording_paused;
+    const renderBtn = () => {
+      const running = S.overview ? !!S.overview.running : true;
+      btn.style.display = "";
+      btn.disabled = !running;
+      btn.title = running ? "" : "录制进程未运行，暂停/恢复暂不生效";
+      btn.className = "btn" + (curPaused ? " warn-btn" : "");
+      btn.innerHTML = curPaused ? `${ICO.play}恢复录制` : `${ICO.pause}暂停录制`;
+      btn.onclick = async () => {
+        const paused = curPaused;
+        if (!paused) {
+          const ok = await confirmAction({
+            title: "暂停本房间录制？",
+            desc: "当前场次将立即收尾保存，后台继续探测开播。",
+            okText: "暂停录制",
+          });
+          if (!ok) return;
+        }
+        btn.disabled = true;
+        try {
+          await api(`/api/manage/rooms/${paused ? "resume" : "pause"}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ id: row.id }),
+          });
+          toast(paused ? "已恢复录制，30 秒内生效" : "已暂停录制，30 秒内生效");
+          curPaused = !paused;
+          renderBtn();
+        } catch (e) {
+          toast(`操作失败：${e.message}`, "err");
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    };
+    S.renderRoomPause = renderBtn;
+    renderBtn();
+  } catch { /* 无注册表时隐藏按钮 */ }
+}
+
+async function pollRoomStats(platform, roomId) {
+  if (S.route.name !== "room" || S.route.platform !== platform || S.route.roomId !== roomId) return;
+  try {
+    const { sessions } = await api(`/api/rooms/${encodeURIComponent(platform)}/${encodeURIComponent(roomId)}/sessions`);
+    const cur = sessions.find((s) => !s.closed) || sessions[0];
+    if (!cur) {
+      $("#rm-state").textContent = "暂无录制场次";
+      return;
+    }
+    rmCurrentBase = cur.base;
+    const pl = $("#rm-player");
+    if (pl) {
+      pl.href = `player.html?p=${encodeURIComponent(platform)}&r=${encodeURIComponent(roomId)}&b=${encodeURIComponent(cur.base)}`;
+      pl.style.display = "";
+    }
+    const detail = await api(`/api/sessions/${encodeURIComponent(platform)}/${encodeURIComponent(roomId)}/${encodeURIComponent(cur.base)}?fields=stats`);
+    const st = detail.stats;
+    if (!st) return;
+    const sum = st.summary ?? {};
+    const owner = st.session?.user_name || S.roomMeta[`${platform}/${roomId}`]?.owner || `房间 ${roomId}`;
+    const titleEl = $("#rm-title");
+    if (titleEl) titleEl.textContent = owner;
+    const daemonOff = !!(S.overview && !S.overview.running);
+    // 进程离线或场次已结束时，“在线”只是最后上报值，标签如实改写
+    const onlineLabel = (!cur.closed && !daemonOff) ? "当前在线" : "最后在线";
+    const sig = JSON.stringify([sum.danmu_count, sum.interact_users, sum.gift_total_value, st.last_online, sum.peak_online, sum.gift_count, sum.enter_count, cur.closed, daemonOff]);
+    if (sig !== rmStatsSig) {
+      rmStatsSig = sig;
+      $("#rm-stats").innerHTML = `
+        <div class="stat"><div class="k">${onlineLabel}</div><div class="v on">${fmtNum(st.last_online)}</div></div>
+        <div class="stat"><div class="k">峰值在线</div><div class="v">${fmtNum(sum.peak_online)}</div></div>
+        <div class="stat"><div class="k">弹幕总数</div><div class="v">${fmtNum(sum.danmu_count)}</div></div>
+        <div class="stat"><div class="k">互动用户</div><div class="v">${fmtNum(sum.interact_users)}</div></div>
+        <div class="stat"><div class="k">礼物</div><div class="v gift">${fmtNum(sum.gift_count)} 次</div></div>
+        <div class="stat"><div class="k">进场事件</div><div class="v">${fmtNum(sum.enter_count)}</div></div>`;
+      const daemonOff = S.overview && !S.overview.running;
+      $("#rm-stat-sub").textContent = cur.closed ? "上一场快照" : (daemonOff ? "离线前快照" : "实时 10 秒桶");
+      const statusText = cur.closed ? "已结束" : (daemonOff ? "未闭合（进程离线）" : "录制中");
+      $("#rm-state").textContent = `${statusText} · ${fmtTime(st.session?.start_wall)}${!cur.closed && !daemonOff && st.session?.start_wall ? " · " + fmtDur(Date.now() - st.session.start_wall) : ""}`;
+      mountInteractiveChart($("#rm-chart"), $("#rm-chart-tip"), $("#rm-legend"), st.timelines, st.session?.start_wall);
+      renderTitleChanges($("#rm-titles-panel"), $("#rm-titles"), st.title_changes);
+    }
+  } catch { /* 下次轮询重试 */ }
+}
+
+function renderTitleChanges(panel, list, changes) {
+  if (!panel || !list) return;
+  if (!changes?.length) { panel.style.display = "none"; return; }
+  panel.style.display = "";
+  list.innerHTML = changes.slice(-8).reverse().map((c) =>
+    `<li><span class="t-at">${fmtElapsed(c.ts_elapsed)}</span><span>${esc(c.title || "（空标题）")}</span></li>`
+  ).join("");
+}
+
+// ================= 交互式多系列趋势图 =================
+function mountInteractiveChart(cv, tipEl, legendEl, timelines, startWall) {
+  if (S.activeChart) { S.activeChart.cleanup(); S.activeChart = null; }
+  if (!cv || !timelines) return;
+
+  const danma = Object.entries(timelines.danma ?? {}).map(([b, v]) => [Number(b) * 10, Number(v)]).sort((a, b) => a[0] - b[0]);
+  const online = Object.entries(timelines.online ?? {}).map(([b, v]) => [Number(b) * 10, Number(v)]).sort((a, b) => a[0] - b[0]);
+  const gift = Object.entries(timelines.gift_value ?? {}).map(([b, v]) => [Number(b) * 10, Number(v)]).sort((a, b) => a[0] - b[0]);
+  const dMap = new Map(danma), oMap = new Map(online), gMap = new Map(gift);
+  const allTimes = [...new Set([...dMap.keys(), ...oMap.keys(), ...gMap.keys()])].sort((a, b) => a - b);
+
+  const vis = { danma: true, online: true, gift: true };
+  const series = [
+    { key: "danma", label: "弹幕速率（左轴）", color: "#6aa4ff" },
+    { key: "online", label: "在线人数（右轴）", color: "#34d399" },
+    { key: "gift", label: "礼物价值", color: "#fbbf24" },
+  ];
+
+  if (legendEl) {
+    legendEl.innerHTML = series.map((s) =>
+      `<button type="button" data-s="${s.key}" aria-pressed="true"><i style="background:${s.color}"></i>${s.label}</button>`
+    ).join("");
+    $$("button[data-s]", legendEl).forEach((btn) => btn.addEventListener("click", () => {
+      const k = btn.dataset.s;
+      vis[k] = !vis[k];
+      btn.classList.toggle("off", !vis[k]);
+      btn.setAttribute("aria-pressed", String(vis[k]));
+      draw(hoverT);
+    }));
+  }
+
+  let hoverT = null;
+  const padL = 44, padR = 48, padT = 14, padB = 26;
+
+  function draw(activeT) {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = cv.clientWidth || 320;
+    const h = 184;
+    cv.width = Math.round(w * dpr);
+    cv.height = Math.round(h * dpr);
+    const ctx = cv.getContext("2d");
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    if (!allTimes.length) {
+      ctx.fillStyle = "#929eb5";
+      ctx.font = "12px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("暂无时间线数据", w / 2, h / 2);
+      return;
+    }
+
+    const plotW = Math.max(10, w - padL - padR);
+    const plotH = Math.max(10, h - padT - padB);
+    const t0 = allTimes[0], t1 = Math.max(allTimes[allTimes.length - 1], t0 + 10);
+    const xOf = (t) => padL + ((t - t0) / (t1 - t0)) * plotW;
+    const maxD = Math.max(...danma.map((p) => p[1]), 1);
+    const maxO = Math.max(...online.map((p) => p[1]), 1);
+    const maxG = Math.max(...gift.map((p) => p[1]), 1);
+    const yD = (v) => padT + plotH - (v / maxD) * plotH;
+    const yO = (v) => padT + plotH - (v / maxO) * plotH;
+    const yG = (v) => padT + plotH - (v / maxG) * plotH;
+
+    // 横向网格
+    ctx.strokeStyle = "rgba(255,255,255,.07)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 3; i++) {
+      const yy = Math.round(padT + (i / 3) * plotH) + 0.5;
+      ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(w - padR, yy); ctx.stroke();
+    }
+
+    // 弹幕柱状
+    if (vis.danma && danma.length) {
+      const barW = Math.max(2, Math.min(6, plotW / Math.max(danma.length, 1) * 0.7));
+      ctx.fillStyle = "rgba(106, 164, 255, .58)";
+      for (const [t, v] of danma) {
+        const yy = yD(v);
+        ctx.fillRect(xOf(t) - barW / 2, yy, barW, padT + plotH - yy);
+      }
+    }
+    // 礼物折线
+    if (vis.gift && gift.length) {
+      ctx.beginPath();
+      gift.forEach(([t, v], i) => (i ? ctx.lineTo(xOf(t), yG(v)) : ctx.moveTo(xOf(t), yG(v))));
+      ctx.strokeStyle = "#fbbf24";
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+    }
+    // 在线折线
+    if (vis.online && online.length) {
+      ctx.beginPath();
+      online.forEach(([t, v], i) => (i ? ctx.lineTo(xOf(t), yO(v)) : ctx.moveTo(xOf(t), yO(v))));
+      ctx.strokeStyle = "#34d399";
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+
+    // 左轴（弹幕/10s）：上大下小，方向正确
+    ctx.font = "11px sans-serif";
+    ctx.textBaseline = "middle";
+    if (vis.danma) {
+      ctx.fillStyle = "#6aa4ff";
+      ctx.textAlign = "right";
+      ctx.fillText(fmtNum(maxD), padL - 6, padT + 4);
+      ctx.fillStyle = "#929eb5";
+      ctx.fillText("0", padL - 6, padT + plotH);
+    }
+    // 右轴（在线人数）：上大下小
+    if (vis.online && online.length) {
+      ctx.fillStyle = "#34d399";
+      ctx.textAlign = "left";
+      ctx.fillText(fmtNum(maxO), w - padR + 6, padT + 4);
+      ctx.fillStyle = "#929eb5";
+      ctx.fillText("0", w - padR + 6, padT + plotH);
+    }
+    // X 轴时间刻度
+    ctx.fillStyle = "#929eb5";
+    ctx.textBaseline = "top";
+    const ticks = [t0, Math.round((t0 + t1) / 2), t1];
+    ticks.forEach((tk, idx) => {
+      ctx.textAlign = idx === 0 ? "left" : idx === 2 ? "right" : "center";
+      ctx.fillText(fmtElapsed(tk), xOf(tk), padT + plotH + 8);
+    });
+
+    // 悬停准星
+    if (activeT != null) {
+      const xx = xOf(activeT);
+      ctx.strokeStyle = "rgba(255,255,255,.35)";
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath(); ctx.moveTo(xx, padT); ctx.lineTo(xx, padT + plotH); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  function onMove(ev) {
+    if (!allTimes.length || !tipEl) return;
+    const r = cv.getBoundingClientRect();
+    const plotW = Math.max(10, r.width - padL - padR);
+    const ratio = Math.min(1, Math.max(0, (ev.clientX - r.left - padL) / plotW));
+    const t0 = allTimes[0], t1 = Math.max(allTimes[allTimes.length - 1], t0 + 10);
+    const target = t0 + ratio * (t1 - t0);
+    let nearest = allTimes[0], best = Infinity;
+    for (const tk of allTimes) {
+      const d = Math.abs(tk - target);
+      if (d < best) { best = d; nearest = tk; }
+    }
+    hoverT = nearest;
+    draw(hoverT);
+    const wall = startWall ? ` · ${fmtClock(startWall + nearest * 1000)}` : "";
+    tipEl.innerHTML = `
+      <div class="t-head">${fmtElapsed(nearest)}${wall}</div>
+      <div class="t-row"><span>弹幕速率</span><b>${fmtNum(dMap.get(nearest) ?? 0)} /10s</b></div>
+      <div class="t-row"><span>在线人数</span><b>${oMap.has(nearest) ? fmtNum(oMap.get(nearest)) : "–"}</b></div>
+      <div class="t-row"><span>礼物价值</span><b>${fmtNum(gMap.get(nearest) ?? 0)}</b></div>`;
+    tipEl.style.display = "block";
+    const tipX = Math.min(Math.max(ev.clientX - r.left + 12, 8), Math.max(8, r.width - 170));
+    tipEl.style.left = tipX + "px";
+  }
+
+  function onLeave() {
+    hoverT = null;
+    if (tipEl) tipEl.style.display = "none";
+    draw(null);
+  }
+
+  cv.addEventListener("mousemove", onMove);
+  cv.addEventListener("mouseleave", onLeave);
+  const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(() => draw(hoverT)) : null;
+  if (ro) ro.observe(cv);
+  draw(null);
+
+  S.activeChart = {
+    cleanup() {
+      cv.removeEventListener("mousemove", onMove);
+      cv.removeEventListener("mouseleave", onLeave);
+      if (ro) ro.disconnect();
+    },
+  };
+}
+
+// ================= tail 轮询（正序、增量、支持尾读） =================
+function startTail(key, initialHistory) {
+  stopTail();
+  S.cursors[key] = { base: null, offset: 0, initialized: false, tailBytes: initialHistory ? 131072 : 0 };
+  void pollTail(key);
+  S.timerTail = setInterval(() => void pollTail(key), 3000);
+}
+
+function stopTail() {
+  if (S.timerTail) clearInterval(S.timerTail);
+  S.timerTail = null;
+}
+
+async function pollTail(key) {
+  const [platform, roomId] = key.split("/");
+  const cur = S.cursors[key];
+  if (!cur) return;
+  const params = new URLSearchParams({ types: "chat,gift,enter", raw: "0" });
+  if (cur.base) {
+    params.set("base", cur.base);
+    params.set("offset", String(cur.offset));
+  } else {
+    params.set("from", "end");
+    if (cur.tailBytes) params.set("tailBytes", String(cur.tailBytes));
+  }
+  let data;
+  try {
+    data = await api(`/api/rooms/${encodeURIComponent(platform)}/${encodeURIComponent(roomId)}/tail?${params}`);
+  } catch { return; }
+
+  // 场次切换
+  if (data.base && cur.base && data.base !== cur.base) {
+    cur.base = data.base;
+    cur.offset = 0;
+    S.buffer[key] = [];
+    if (S.route.name === "room" && `${S.route.platform}/${S.route.roomId}` === key) {
+      rerenderLiveStream(key);
+    }
+    return;
+  }
+  if (data.base) cur.base = data.base;
+  if (data.nextOffset != null) cur.offset = data.nextOffset;
+  cur.initialized = true;
+
+  const events = data.events ?? [];
+  if (!events.length) {
+    if (S.route.name === "room" && `${S.route.platform}/${S.route.roomId}` === key && !(S.buffer[key]?.length)) {
+      rerenderLiveStream(key);
+    }
+    return;
+  }
+  const buf = (S.buffer[key] ??= []);
+  for (const e of events) buf.push(e);
+  if (buf.length > 600) buf.splice(0, buf.length - 600);
+
+  if (S.route.name === "room" && `${S.route.platform}/${S.route.roomId}` === key) {
+    appendLiveStream(key, events);
+  }
+  if (S.wallOn && !S.wallPaused && (S.wallRoom === "all" || S.wallRoom === key)) {
+    spawnWallBatch(events, key);
+  }
+}
+
+function matchesLiveFilter(e) {
+  if (S.typeFilter !== "all" && e.type !== S.typeFilter) return false;
+  if (S.filter) {
+    const q = S.filter.toLowerCase();
+    const hay = `${e.uname ?? ""} ${e.text ?? ""} ${e.gift?.name ?? ""}`.toLowerCase();
+    if (!hay.includes(q)) return false;
+  }
+  return true;
+}
+
+function appendLiveStream(key, events) {
+  const box = $("#stream");
+  if (!box) return;
+  const emptyEl = $(".empty", box);
+  const frag = document.createDocumentFragment();
+  let added = 0;
+  for (const e of events) {
+    if (!matchesLiveFilter(e)) continue;
+    const row = buildDmRow(e);
+    if (row) { frag.appendChild(row); added++; }
+  }
+  if (added > 0) {
+    if (emptyEl) emptyEl.remove();
+    box.appendChild(frag);
+    while (box.childElementCount > 300) box.removeChild(box.firstChild);
+    if (S.autoScroll) {
+      box.scrollTop = box.scrollHeight;
+    } else {
+      S.unseenCount += added;
+      const jb = $("#jump-bottom");
+      if (jb) {
+        jb.textContent = `${S.unseenCount} 条新弹幕 ↓`;
+        jb.classList.add("show");
+      }
+    }
+  }
+  updateLiveStreamCount(key);
+}
+
+function rerenderLiveStream(key) {
+  const box = $("#stream");
+  if (!box) return;
+  const all = S.buffer[key] ?? [];
+  const matched = all.filter(matchesLiveFilter);
+  box.innerHTML = "";
+  if (!matched.length) {
+    const msg = all.length
+      ? `没有匹配当前筛选条件的消息（已缓存 ${all.length} 条）`
+      : "当前暂无新弹幕，收到消息后将自动显示";
+    box.innerHTML = `<div class="empty"><p>${esc(msg)}</p></div>`;
+  } else {
+    const frag = document.createDocumentFragment();
+    for (const e of matched.slice(-300)) {
+      const row = buildDmRow(e);
+      if (row) frag.appendChild(row);
+    }
+    box.appendChild(frag);
+    box.scrollTop = box.scrollHeight;
+  }
+  updateLiveStreamCount(key, matched.length, all.length);
+}
+
+function updateLiveStreamCount(key, matchedN, totalN) {
+  const cnt = $("#rm-stream-cnt");
+  if (!cnt) return;
+  const all = S.buffer[key] ?? [];
+  const total = totalN ?? all.length;
+  const shown = matchedN ?? all.filter(matchesLiveFilter).length;
+  cnt.textContent = (S.filter || S.typeFilter !== "all")
+    ? `命中 ${shown} / 缓存 ${total} 条`
+    : `已缓存 ${total} 条`;
+}
+
+function buildDmRow(e) {
+  let badge = "", body = "";
+  switch (e.type) {
+    case "chat": {
+      const rawColor = e.color && /^#[0-9a-fA-F]{6}$/.test(e.color) ? e.color.toLowerCase() : null;
+      const color = rawColor && rawColor !== "#ffffff" ? rawColor : null;
+      body = `<span class="text"${color ? ` style="color:${color}"` : ""}>${esc(e.text ?? "")}</span>`;
+      break;
+    }
+    case "gift":
+      badge = `<span class="badge gift">礼</span>`;
+      body = `<span class="text">送出 ${esc(e.gift?.name ?? "礼物")} ×${esc(e.gift?.count ?? 1)}</span>`;
+      break;
+    case "enter": {
+      badge = `<span class="badge enter">入</span>`;
+      const nobleText = e.enter?.title ? ` · ${e.enter.title}` : (e.enter?.noble ? " · 贵族" : "");
+      body = `<span class="text muted">进入直播间${esc(nobleText)}</span>`;
+      break;
+    }
+    default:
+      return null;
+  }
+  const uname = e.uname || "匿名";
+  const div = document.createElement("div");
+  div.className = "dm-row";
+  div.innerHTML = `${badge}<span class="user" title="${esc(uname)}${e.uid ? " · UID " + esc(e.uid) : ""}">${esc(uname)}</span>${body}<span class="ts">${fmtClock(e.ts_wall)}</span>`;
+  return div;
+}
+
+// ================= 弹幕墙（防重叠轨道 + 控制栏） =================
+async function renderWallView() {
+  S.wallOn = true;
+  S.wallPaused = false;
+  S.wallRoom = "all";
+  S.wallRooms = new Map();
+  S.wallLanes = [];
+  S.wallCount = 0;
+
+  main.innerHTML = `
+    <div class="view-head">
+      <h2>实时弹幕墙</h2>
+    </div>
+    <div class="wall-bar">
+      <select class="ctrl-select" id="w-room" aria-label="选择弹幕墙房间">
+        <option value="all">全部房间</option>
+      </select>
+      <button type="button" class="btn" id="w-pause">${ICO.pause}暂停滚动</button>
+      <button type="button" class="btn" id="w-clear">清屏</button>
+      <label class="chk"><input type="checkbox" id="w-gift" ${S.wallShowGift ? "checked" : ""}>显示礼物</label>
+      <button type="button" class="btn" id="w-fs">${ICO.fullscreen}全屏</button>
+      <span class="wall-stat" id="w-stat">正在连接房间…</span>
+    </div>
+    <div id="wall" aria-label="实时弹幕墙画布">
+      <div class="wall-empty" id="w-empty">
+        <h3>正在监听实时弹幕…</h3>
+        <p>新收到的弹幕会按轨道防重叠滚过屏幕；如当前无直播中房间，可前往“监控总览”查看历史场次或进入“弹幕播放器”回放。</p>
+      </div>
+    </div>`;
+
+  const wall = $("#wall");
+  wall.addEventListener("animationend", (ev) => {
+    if (ev.target.classList?.contains("msg")) ev.target.remove();
+  }, true);
+
+  $("#w-room").addEventListener("change", (e) => {
+    S.wallRoom = e.target.value;
+    $$(".msg", wall).forEach((m) => m.remove());
+    S.wallLanes = [];
+  });
+  $("#w-pause").addEventListener("click", (e) => {
+    S.wallPaused = !S.wallPaused;
+    wall.classList.toggle("paused", S.wallPaused);
+    e.currentTarget.innerHTML = S.wallPaused ? `${ICO.play}继续滚动` : `${ICO.pause}暂停滚动`;
+    e.currentTarget.classList.toggle("active", S.wallPaused);
+  });
+  $("#w-clear").addEventListener("click", () => {
+    $$(".msg", wall).forEach((m) => m.remove());
+    S.wallLanes = [];
+  });
+  $("#w-gift").addEventListener("change", (e) => { S.wallShowGift = e.target.checked; });
+  $("#w-fs").addEventListener("click", () => {
+    if (!document.fullscreenElement) void wall.requestFullscreen?.().catch(() => {});
+    else void document.exitFullscreen?.();
+  });
+
+  // 收集可用房间（优先正在监控的，再补充历史目录）
+  const keys = new Map();
+  try {
+    const ov = S.overview || await api("/api/overview");
+    for (const r of ov.rooms ?? []) keys.set(`${r.platform}/${r.roomId}`, r.room_owner || r.roomId);
+  } catch {}
+  try {
+    const { rooms } = await api("/api/rooms");
+    for (const r of rooms ?? []) {
+      const k = `${r.platform}/${r.roomId}`;
+      if (!keys.has(k)) keys.set(k, S.roomMeta[k]?.owner || r.roomId);
+    }
+  } catch {}
+
+  S.wallRooms = keys;
+  const sel = $("#w-room");
+  if (sel) {
+    sel.innerHTML = `<option value="all">全部房间（${keys.size}）</option>` +
+      [...keys.entries()].map(([k, name]) => `<option value="${esc(k)}">${esc(name)}（${esc(k)}）</option>`).join("");
+  }
+  const statEl = $("#w-stat");
+  if (statEl) statEl.textContent = keys.size ? `监听 ${keys.size} 个房间 · 已收到 0 条` : "暂无可用房间";
+
+  for (const k of keys.keys()) {
+    S.cursors[k] = { base: null, offset: 0, initialized: false, tailBytes: 0 };
+    S.buffer[k] ??= [];
+    void pollTail(k);
+  }
+  S.timerTail = setInterval(() => {
+    if (!S.wallOn || S.wallPaused) return;
+    for (const k of keys.keys()) {
+      if (S.wallRoom === "all" || S.wallRoom === k) void pollTail(k);
+    }
+  }, 3000);
+}
+
+// 弹幕墙轨道行高（按最大字号 19px 留出间距；所有类型共用，保证轨道顶对齐）
+const WALL_LINE_H = 32;
+
+function allocWallLane(wallH, durSec, approxChars) {
+  const maxLanes = Math.max(2, Math.floor((wallH - 28) / WALL_LINE_H));
+  const now = Date.now();
+  // 轨道冷却 ≈ 上一条的尾部完全进入屏幕所需时间（字宽 ÷ 滚动速度），按字数线性估算并封顶；
+  // 统一时长下弹幕越宽滚得越快，所以不会出现后一条追上前一条的情况
+  const holdFrac = Math.min(0.65, 0.24 + Math.max(4, approxChars) * 0.015);
+  for (let i = 0; i < maxLanes; i++) {
+    if (!S.wallLanes[i] || S.wallLanes[i] <= now) {
+      S.wallLanes[i] = now + durSec * holdFrac * 1000;
+      return 14 + i * WALL_LINE_H;
+    }
+  }
+  return null;
+}
+
+function spawnWallBatch(events, roomKey) {
+  const wall = $("#wall");
+  if (!wall) return;
+  const list = events.filter((e) => e.type === "chat" || (S.wallShowGift && e.type === "gift")).slice(0, 14);
+  if (!list.length) return;
+  const empty = $("#w-empty");
+  if (empty) empty.style.display = "none";
+  const wallH = wall.clientHeight || 500;
+  const showRoomTag = S.wallRoom === "all" && S.wallRooms.size > 1 && roomKey;
+  const roomLabel = showRoomTag ? (S.wallRooms.get(roomKey) || roomKey.split("/")[1] || roomKey) : "";
+
+  list.forEach((e, idx) => {
+    setTimeout(() => {
+      if (!S.wallOn || S.wallPaused || !document.contains(wall)) return;
+      const fontSize = e.type === "gift" ? 19 : 17;
+      const durSec = 9.5;
+      const bodyStr = e.type === "gift" ? `${e.gift?.name ?? "礼物"} ×${e.gift?.count ?? 1}` : (e.text ?? "");
+      const approxChars = (roomLabel ? roomLabel.length + 2 : 0) + (e.uname || "匿名").length + bodyStr.length;
+      const top = allocWallLane(wallH, durSec, approxChars);
+      if (top == null) return;
+      const div = document.createElement("div");
+      div.className = "msg";
+      div.style.top = top + "px";
+      div.style.fontSize = fontSize + "px";
+      div.style.animationDuration = durSec + "s";
+      const roomHtml = showRoomTag ? `<span class="w-room">${esc(roomLabel)}</span>` : "";
+      if (e.type === "gift") {
+        div.innerHTML = `${roomHtml}<span class="w-user">${esc(e.uname || "匿名")}</span>${ICO.gift}<span style="color:#fbbf24">${esc(e.gift?.name ?? "礼物")} ×${esc(e.gift?.count ?? 1)}</span>`;
+      } else {
+        const rawC = e.color && /^#[0-9a-fA-F]{6}$/.test(e.color) ? e.color.toLowerCase() : null;
+        const c = rawC && rawC !== "#ffffff" ? rawC : "#edf1f7";
+        div.innerHTML = `${roomHtml}<span class="w-user">${esc(e.uname || "匿名")}</span><span style="color:${c}">${esc(e.text ?? "")}</span>`;
+      }
+      wall.appendChild(div);
+      S.wallCount++;
+      const st = $("#w-stat");
+      if (st) st.textContent = `已展示 ${S.wallCount} 条弹幕`;
+      while (wall.querySelectorAll(".msg").length > 50) wall.querySelector(".msg")?.remove();
+    }, idx * 210);
+  });
+}
+
+// ================= 房间管理 =================
+async function renderManageView() {
+  main.innerHTML = `
+    <div class="view-head">
+      <h2>房间管理</h2>
+    </div>
+    <div class="manage-grid">
+      <section class="panel" aria-labelledby="add-room-h">
+        <div class="panel-head"><h3 id="add-room-h">添加房间</h3></div>
+        <form class="form-col" id="m-form" novalidate>
+          <div class="field">
+            <label for="m-platform">直播平台</label>
+            <select class="ctrl-select" id="m-platform">
+              <option value="huya">虎牙 huya</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="m-roomid">房间号</label>
+            <input type="text" class="ctrl-input" id="m-roomid" placeholder="例如 518518" autocomplete="off" aria-describedby="m-roomid-hint m-add-msg" required>
+            <span class="hint" id="m-roomid-hint">支持 1–32 位字母、数字、下划线或短横线</span>
+          </div>
+          <div class="field">
+            <label for="m-remark">备注（可选）</label>
+            <input type="text" class="ctrl-input" id="m-remark" placeholder="例如：训练赛、解说台" autocomplete="off">
+          </div>
+          <button type="submit" class="btn-primary" id="m-add">添加并开始监控</button>
+          <div class="form-msg info" id="m-add-msg" role="alert">添加后录制进程 30 秒内热加载生效，无需重启。</div>
+        </form>
+      </section>
+      <section class="panel" aria-labelledby="mg-list-h">
+        <div class="panel-head">
+          <h3 id="mg-list-h">已管理房间</h3>
+          <span class="panel-sub" id="mg-count"></span>
+        </div>
+        <div id="m-table"><div class="empty pulse">加载中…</div></div>
+      </section>
+    </div>`;
+
+  const form = $("#m-form");
+  const roomInput = $("#m-roomid");
+  const msgEl = $("#m-add-msg");
+
+  roomInput.addEventListener("input", () => {
+    if (roomInput.getAttribute("aria-invalid") === "true") {
+      roomInput.removeAttribute("aria-invalid");
+      msgEl.className = "form-msg info";
+      msgEl.textContent = "添加后录制进程 30 秒内热加载生效，无需重启。";
+    }
+  });
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const roomId = roomInput.value.trim();
+    if (!roomId) {
+      roomInput.setAttribute("aria-invalid", "true");
+      msgEl.className = "form-msg err";
+      msgEl.textContent = "请输入房间号后再提交。";
+      roomInput.focus();
+      return;
+    }
+    if (!/^[a-zA-Z0-9_-]{1,32}$/.test(roomId)) {
+      roomInput.setAttribute("aria-invalid", "true");
+      msgEl.className = "form-msg err";
+      msgEl.textContent = "房间号格式无效：仅支持 1–32 位字母、数字、_ 或 -。";
+      roomInput.focus();
+      return;
+    }
+    const btn = $("#m-add");
+    btn.disabled = true;
+    btn.textContent = "提交中…";
+    try {
+      const r = await api("/api/manage/rooms", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          platform: $("#m-platform").value,
+          room_id: roomId,
+          remark: $("#m-remark").value.trim() || null,
+        }),
+      });
+      msgEl.className = "form-msg ok";
+      msgEl.textContent = `已添加房间 ${roomId}（ID ${r.room?.id ?? "–"}），录制进程将在 30 秒内生效。`;
+      roomInput.value = "";
+      $("#m-remark").value = "";
+      toast(`已添加房间 ${roomId}`);
+      await loadManageTable();
+    } catch (err) {
+      msgEl.className = "form-msg err";
+      msgEl.textContent = `添加失败：${err.message}`;
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "添加并开始监控";
+    }
+  });
+
+  await loadManageTable();
+}
+
+async function loadManageTable() {
+  const wrap = $("#m-table");
+  if (!wrap) return;
+  try {
+    const { rooms } = await api("/api/manage/rooms");
+    const cnt = $("#mg-count");
+    if (cnt) cnt.textContent = `共 ${rooms?.length ?? 0} 间`;
+    if (!rooms?.length) {
+      wrap.innerHTML = `<div class="empty">${ICO.inbox}<h3>暂无已管理房间</h3><p>在左侧填写平台和房间号即可加入监控列表。</p></div>`;
+      return;
+    }
+    wrap.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>房间</th><th>主播名</th><th>备注</th><th>最近直播</th><th>录制</th><th>监控</th><th>操作</th></tr>
+          </thead>
+          <tbody>
+            ${rooms.map((r) => {
+              const enabled = !!r.enabled;
+              const paused = !!r.recording_paused;
+              const recTag = !enabled
+                ? '<span class="tag done">未启用</span>'
+                : paused
+                  ? '<span class="tag rec">已暂停</span>'
+                  : '<span class="tag live">开启</span>';
+              return `<tr data-id="${r.id}">
+                <td class="cell-room"><span class="cell-room-in"><span class="plat-chip">${esc(r.platform)}</span><span>${esc(r.room_id)}</span></span></td>
+                <td class="td-name">${esc(r.name ?? "–")}</td>
+                <td class="td-remark" data-remark="${esc(r.remark ?? "")}">${esc(r.remark || "–")}</td>
+                <td class="nowrap">${r.last_live_at ? fmtTime(r.last_live_at) : "–"}</td>
+                <td class="nowrap">${recTag}</td>
+                <td class="nowrap">${enabled ? '<span class="tag live">启用</span>' : '<span class="tag done">停用</span>'}</td>
+                <td class="nowrap">
+                  <div class="cell-actions">
+                    <button type="button" class="link-btn" data-act="remark" data-id="${r.id}">改备注</button>
+                    <button type="button" class="link-btn" data-act="pause" data-id="${r.id}" data-next="${!paused}" ${!enabled ? "disabled" : ""}>${paused ? "恢复录制" : "暂停录制"}</button>
+                    <button type="button" class="link-btn" data-act="toggle" data-id="${r.id}" data-next="${!enabled}">${enabled ? "停用监控" : "启用监控"}</button>
+                    <span class="cell-sep" aria-hidden="true"></span>
+                    <button type="button" class="link-btn danger" data-act="remove" data-id="${r.id}" data-label="${esc(r.name || r.room_id)}">删除</button>
+                  </div>
+                </td>
+              </tr>`;
+            }).join("")}
+          </tbody>
+        </table>
+      </div>`;
+
+    wrap.onclick = async (ev) => {
+      const btn = ev.target.closest("button[data-act]");
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      const act = btn.dataset.act;
+      if (act === "remark") {
+        startInlineRemarkEdit(btn.closest("tr"), id);
+        return;
+      }
+      if (act === "pause") {
+        const pause = btn.dataset.next === "true";
+        try {
+          await api(`/api/manage/rooms/${pause ? "pause" : "resume"}`, {
+            method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }),
+          });
+          toast(pause ? "已暂停录制，30 秒内生效" : "已恢复录制，30 秒内生效");
+          await loadManageTable();
+        } catch (e) { toast(`操作失败：${e.message}`, "err"); }
+        return;
+      }
+      if (act === "toggle") {
+        const enabled = btn.dataset.next === "true";
+        if (!enabled) {
+          const ok = await confirmAction({
+            title: "停用该房间监控？",
+            desc: "当前场次将收尾保存，房间转入停用状态，不会删除已录制的历史文件。",
+            okText: "停用监控",
+          });
+          if (!ok) return;
+        }
+        try {
+          await api("/api/manage/rooms/toggle", {
+            method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, enabled }),
+          });
+          toast(enabled ? "已启用监控，30 秒内生效" : "已停用监控，30 秒内生效");
+          await loadManageTable();
+        } catch (e) { toast(`操作失败：${e.message}`, "err"); }
+        return;
+      }
+      if (act === "remove") {
+        const ok = await confirmAction({
+          title: `删除房间 ${btn.dataset.label}？`,
+          desc: "仅移除监控配置与注册表记录，磁盘中已录制的弹幕文件会保留。",
+          okText: "确认删除",
+          danger: true,
+        });
+        if (!ok) return;
+        try {
+          await api("/api/manage/rooms/remove", {
+            method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }),
+          });
+          toast("已移除房间");
+          await loadManageTable();
+        } catch (e) { toast(`删除失败：${e.message}`, "err"); }
+      }
+    };
+  } catch (e) {
+    wrap.innerHTML = `<div class="empty">${ICO.warn}<h3>房间列表加载失败</h3><p>${esc(e.message)}</p><button type="button" class="btn" id="retry-mg">重试</button></div>`;
+    $("#retry-mg")?.addEventListener("click", () => void loadManageTable());
+  }
+}
+
+function startInlineRemarkEdit(tr, id) {
+  if (!tr) return;
+  const td = $(".td-remark", tr);
+  if (!td || td.querySelector("input")) return;
+  const oldVal = td.dataset.remark || "";
+  td.innerHTML = `<span class="remark-edit"><input type="text" class="ctrl-input" value="${esc(oldVal)}" aria-label="编辑备注"><button type="button" class="btn-primary" style="min-height:30px;padding:4px 10px">保存</button><button type="button" class="btn" style="min-height:30px;padding:4px 8px">取消</button></span>`;
+  const inp = td.querySelector("input");
+  const [saveBtn, cancelBtn] = td.querySelectorAll("button");
+  inp.focus();
+  inp.select();
+  const restore = (val) => { td.dataset.remark = val; td.textContent = val || "–"; };
+  const save = async () => {
+    const next = inp.value.trim();
+    saveBtn.disabled = true;
+    try {
+      await api("/api/manage/rooms/update", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id, remark: next || null }),
+      });
+      restore(next);
+      toast("备注已更新");
+    } catch (e) {
+      toast(`保存失败：${e.message}`, "err");
+      saveBtn.disabled = false;
+    }
+  };
+  saveBtn.addEventListener("click", () => void save());
+  cancelBtn.addEventListener("click", () => restore(oldVal));
+  inp.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); void save(); }
+    if (e.key === "Escape") restore(oldVal);
+  });
+}
+
+// ================= 场次详情（支持分页加载与整场搜索） =================
+async function renderSessionDetailView(platform, roomId, base) {
+  main.innerHTML = `<div class="panel"><div class="empty pulse">正在加载场次数据…</div></div>`;
+  let data;
+  try {
+    data = await api(`/api/sessions/${encodeURIComponent(platform)}/${encodeURIComponent(roomId)}/${encodeURIComponent(base)}?limit=300&types=chat,gift,enter&raw=0`);
+  } catch (e) {
+    main.innerHTML = `<div class="panel"><div class="empty">${ICO.warn}<h3>场次加载失败</h3><p>${esc(e.message)}</p><a class="btn" href="#/">返回总览</a></div></div>`;
+    return;
+  }
+
+  const st = data.stats;
+  const sum = st?.summary ?? {};
+  const owner = st?.session?.user_name || S.roomMeta[`${platform}/${roomId}`]?.owner || `房间 ${roomId}`;
+  const startWall = st?.session?.start_wall ?? 0;
+  let loadedEvents = data.events ?? [];
+  let hasMore = !!data.truncated;
+  let searchMode = false;
+  let searchResults = [];
+  let sessType = "all";
+
+  main.innerHTML = `
+    <div class="toolbar">
+      <a class="btn-ghost" href="#/">${ICO.back}返回总览</a>
+      <div class="room-heading">
+        <span class="plat-chip">${esc(platform)}</span>
+        <h2>${esc(owner)}</h2>
+        <span class="room-meta">${esc(roomId)} · 场次 ${esc(base)}</span>
+      </div>
+      <div class="toolbar-right">
+        <a class="btn" href="#/room/${encodeURIComponent(platform)}/${encodeURIComponent(roomId)}">房间实时流</a>
+        <a class="btn-primary" href="player.html?p=${encodeURIComponent(platform)}&r=${encodeURIComponent(roomId)}&b=${encodeURIComponent(base)}">${ICO.play}弹幕播放器</a>
+      </div>
+    </div>
+    <div class="detail">
+      <div class="side-stack">
+        <section class="panel" aria-labelledby="sd-stat-h">
+          <div class="panel-head">
+            <h3 id="sd-stat-h">场次统计</h3>
+            <span class="panel-sub">${startWall ? fmtTime(startWall) : ""}</span>
+          </div>
+          <div class="stat-grid" style="grid-template-columns:1fr 1fr">
+            <div class="stat"><div class="k">弹幕</div><div class="v">${fmtNum(sum.danmu_count)}</div></div>
+            <div class="stat"><div class="k">互动用户</div><div class="v">${fmtNum(sum.interact_users)}</div></div>
+            <div class="stat"><div class="k">礼物价值</div><div class="v gift">${fmtNum(sum.gift_total_value)}</div></div>
+            <div class="stat"><div class="k">峰值在线</div><div class="v">${fmtNum(sum.peak_online)}</div></div>
+            <div class="stat"><div class="k">进场事件</div><div class="v">${fmtNum(sum.enter_count)}</div></div>
+            <div class="stat"><div class="k">标题变更</div><div class="v">${fmtNum(sum.title_changes)}</div></div>
+          </div>
+          <div class="chart-box">
+            <canvas id="sd-chart" aria-label="本场弹幕、在线与礼物趋势图"></canvas>
+            <div class="chart-tip" id="sd-chart-tip"></div>
+            <div class="legend" id="sd-legend"></div>
+          </div>
+        </section>
+        <section class="panel" id="sd-titles-panel" style="display:none" aria-labelledby="sd-titles-h">
+          <div class="panel-head"><h3 id="sd-titles-h">标题变更记录</h3></div>
+          <ul class="title-list" id="sd-titles"></ul>
+        </section>
+      </div>
+      <section class="panel" style="display:flex;flex-direction:column" aria-labelledby="sd-stream-h">
+        <div class="panel-head">
+          <h3 id="sd-stream-h">弹幕记录</h3>
+          <span class="panel-sub" id="sd-cnt"></span>
+        </div>
+        <div class="stream-bar">
+          <input type="search" class="ctrl-input" id="sd-q" placeholder="搜索整场关键词或用户名（回车搜索）…" aria-label="搜索整场关键词或用户名">
+          <button type="button" class="btn" id="sd-search-btn">整场搜索</button>
+          <div class="seg" role="group" aria-label="事件类型筛选">
+            <button type="button" data-stf="all" class="active">全部</button>
+            <button type="button" data-stf="chat">仅弹幕</button>
+            <button type="button" data-stf="gift">礼物</button>
+            <button type="button" data-stf="enter">进场</button>
+          </div>
+        </div>
+        <div id="stream"></div>
+        <div class="stream-foot">
+          <span id="sd-foot-note"></span>
+          <div style="display:flex;gap:8px">
+            <button type="button" class="btn" id="sd-more" style="display:none">加载更早 300 条</button>
+            <button type="button" class="link-btn" id="sd-reset" style="display:none">退出搜索</button>
+          </div>
+        </div>
+      </section>
+    </div>`;
+
+  if (st?.timelines) mountInteractiveChart($("#sd-chart"), $("#sd-chart-tip"), $("#sd-legend"), st.timelines, startWall);
+  renderTitleChanges($("#sd-titles-panel"), $("#sd-titles"), st?.title_changes);
+
+  const box = $("#stream");
+  const cntEl = $("#sd-cnt");
+  const footNote = $("#sd-foot-note");
+  const moreBtn = $("#sd-more");
+  const resetBtn = $("#sd-reset");
+
+  function paintList(searchTotal) {
+    const src = searchMode ? searchResults : loadedEvents;
+    const filtered = sessType === "all" ? src : src.filter((e) => e.type === sessType);
+    box.innerHTML = "";
+    if (!filtered.length) {
+      box.innerHTML = `<div class="empty"><p>${searchMode ? "整场未找到匹配结果" : "当前筛选下无事件"}</p></div>`;
+    } else {
+      const frag = document.createDocumentFragment();
+      for (const e of filtered) {
+        const tsWall = e.ts_wall || (startWall ? startWall + (e.ts_elapsed ?? 0) * 1000 : 0);
+        const row = buildDmRow({ ...e, ts_wall: tsWall });
+        if (row) frag.appendChild(row);
+      }
+      box.appendChild(frag);
+    }
+    if (searchMode) {
+      cntEl.textContent = `搜索命中 ${filtered.length} 条${searchTotal > searchResults.length ? `（整场共 ${searchTotal} 条）` : ""}`;
+      footNote.textContent = "已搜索整场 JSONL 记录";
+      moreBtn.style.display = "none";
+      resetBtn.style.display = "";
+    } else {
+      const totalAll = (sum.danmu_count || 0) + (sum.gift_count || 0) + (sum.enter_count || 0);
+      cntEl.textContent = `当前展示 ${filtered.length} 条${totalAll ? ` · 整场约 ${fmtNum(totalAll)} 条事件` : ""}`;
+      footNote.textContent = hasMore ? "已加载最新片段，可向前继续翻页或使用整场搜索" : "已加载全部记录";
+      moreBtn.style.display = hasMore ? "" : "none";
+      resetBtn.style.display = "none";
+    }
+  }
+
+  async function runSearch() {
+    const q = $("#sd-q").value.trim();
+    if (!q) { searchMode = false; paintList(); return; }
+    const btn = $("#sd-search-btn");
+    btn.disabled = true;
+    try {
+      const res = await api(`/api/sessions/${encodeURIComponent(platform)}/${encodeURIComponent(roomId)}/${encodeURIComponent(base)}/search?q=${encodeURIComponent(q)}&types=chat,gift,enter&limit=400`);
+      searchMode = true;
+      searchResults = res.events ?? [];
+      paintList(res.total);
+    } catch {
+      // 降级：在已加载事件内搜索
+      const ql = q.toLowerCase();
+      searchMode = true;
+      searchResults = loadedEvents.filter((e) => `${e.uname ?? ""} ${e.text ?? ""} ${e.gift?.name ?? ""}`.toLowerCase().includes(ql));
+      paintList(searchResults.length);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $("#sd-search-btn").addEventListener("click", () => void runSearch());
+  $("#sd-q").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); void runSearch(); } });
+  $("#sd-q").addEventListener("input", () => { if (!$("#sd-q").value.trim() && searchMode) { searchMode = false; paintList(); } });
+  $("#sd-q").addEventListener("search", () => { if (!$("#sd-q").value.trim() && searchMode) { searchMode = false; paintList(); } });
+  resetBtn.addEventListener("click", () => { $("#sd-q").value = ""; searchMode = false; paintList(); });
+
+  $$("[data-stf]").forEach((b) => b.addEventListener("click", () => {
+    $$("[data-stf]").forEach((x) => x.classList.remove("active"));
+    b.classList.add("active");
+    sessType = b.dataset.stf;
+    paintList();
+  }));
+
+  moreBtn.addEventListener("click", async () => {
+    const first = loadedEvents[0];
+    if (!first) return;
+    moreBtn.disabled = true;
+    // 更早的记录插在列表顶部：保持读者当前看到的位置不跳
+    const heightBefore = box.scrollHeight;
+    const topBefore = box.scrollTop;
+    try {
+      const res = await api(`/api/sessions/${encodeURIComponent(platform)}/${encodeURIComponent(roomId)}/${encodeURIComponent(base)}?before=${encodeURIComponent(first.ts_elapsed)}&limit=300&types=chat,gift,enter&raw=0`);
+      const prev = res.events ?? [];
+      if (prev.length) loadedEvents = [...prev, ...loadedEvents];
+      hasMore = !!res.truncated && prev.length > 0;
+      paintList();
+      if (prev.length) box.scrollTop = topBefore + (box.scrollHeight - heightBefore);
+    } catch (e) {
+      toast(`加载更早记录失败：${e.message}`, "err");
+    } finally {
+      moreBtn.disabled = false;
+    }
+  });
+
+  paintList();
+  // 只加载了最新片段时停在最末（与实时流一致）；整场都在时从头开始
+  if (hasMore) box.scrollTop = box.scrollHeight;
+}
+
+// ================= 路由与生命周期 =================
+function cleanupRoute() {
+  stopTail();
+  if (S.timerRoomStats) { clearInterval(S.timerRoomStats); S.timerRoomStats = null; }
+  if (S.activeChart) { S.activeChart.cleanup(); S.activeChart = null; }
+  for (const els of Object.values(S.cardEls)) {
+    if (els._timer) clearInterval(els._timer);
+  }
+  S.cardEls = {};
+  S.cardSig = {};
+  S.renderRoomPause = null;
+  S.wallOn = false;
+  S.wallRooms = new Map();
+}
+
+function setNavActive(navName) {
+  $$("nav a[data-nav]").forEach((a) => {
+    const active = a.dataset.nav === navName;
+    a.classList.toggle("active", active);
+    if (active) a.setAttribute("aria-current", "page");
+    else a.removeAttribute("aria-current");
+  });
+}
+
+function route() {
+  cleanupRoute();
+  const h = location.hash || "#/";
+  const mSess = h.match(/^#\/room\/([^/]+)\/([^/]+)\/session\/(.+)$/);
+  const mRoom = h.match(/^#\/room\/([^/]+)\/([^/]+)$/);
+
+  if (mSess) {
+    const p = decodeURIComponent(mSess[1]), r = decodeURIComponent(mSess[2]), b = decodeURIComponent(mSess[3]);
+    S.route = { name: "session", platform: p, roomId: r, base: b };
+    setNavActive("monitor");
+    void renderSessionDetailView(p, r, b);
+  } else if (mRoom) {
+    const p = decodeURIComponent(mRoom[1]), r = decodeURIComponent(mRoom[2]);
+    S.route = { name: "room", platform: p, roomId: r };
+    setNavActive("monitor");
+    void renderRoomView(p, r);
+  } else if (h === "#/wall") {
+    S.route = { name: "wall" };
+    setNavActive("wall");
+    void renderWallView();
+  } else if (h === "#/manage") {
+    S.route = { name: "manage" };
+    setNavActive("manage");
+    void renderManageView();
+  } else {
+    S.route = { name: "monitor" };
+    setNavActive("monitor");
+    void renderMonitorView();
+  }
+}
+
+window.addEventListener("hashchange", route);
+
+$("#hd-clock").textContent = fmtClock(Date.now());
+S.clockTimer = setInterval(() => { $("#hd-clock").textContent = fmtClock(Date.now()); }, 1000);
+S.timerOverview = setInterval(() => void pollHeaderOverview(), 10_000);
+
+// 无论直达哪个子页，先拉一次全局心跳更新顶栏
+void pollHeaderOverview();
+route();
+</script>
+</body>
+</html>

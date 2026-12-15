@@ -1,0 +1,139 @@
+/* DanmakuPulse 设计系统 token
+ * 来源：stitch_livedanmaku_highlight_analyzer/danmakupulse_design_system.md
+ * 字体：用系统字体栈替代 Google Fonts（Afacad Flux / Instrument Sans / Source Code Pro），
+ *       等宽数字用 ui-monospace 兜底，避免国内 CDN 加载不稳。
+ */
+
+:root {
+  /* ---- Colors · Light（GitHub Primer 风）---- */
+  --primary: #0051ae;
+  --on-primary: #ffffff;
+  --primary-container: #0969da;
+  --on-primary-container: #ecf0ff;
+  --secondary: #006e2b;
+  --on-secondary: #ffffff;
+  --secondary-container: #94f99f;
+  --on-secondary-container: #00742e;
+  --tertiary: #6731c3;
+  --on-tertiary: #ffffff;
+  --tertiary-container: #804edd;
+  --on-tertiary-container: #f6ecff;
+  --error: #bd1023;
+  --on-error: #ffffff;
+  --error-container: #ffdad7;
+  --on-error-container: #930016;
+
+  --background: #f7f9ff;
+  --on-background: #151c24;
+  --surface: #f7f9ff;
+  --surface-dim: #d3dbe5;
+  --surface-bright: #f7f9ff;
+  --surface-lowest: #ffffff;
+  --surface-low: #edf4ff;
+  --surface-container: #e7eff9;
+  --surface-high: #e1e9f3;
+  --surface-highest: #dbe3ee;
+  --on-surface: #151c24;
+  --surface-variant: #dee2f2;
+  --on-surface-variant: #424753;
+  --outline: #727785;
+  --outline-variant: #c2c6d6;
+  --inverse-surface: #293139;
+  --inverse-on-surface: #eaf1fc;
+  --inverse-primary: #adc6ff;
+
+  /* 语义别名 */
+  --accent: var(--secondary);        /* 高能/绿洲色 */
+  --warning: #9a6700;
+  --success: var(--secondary);
+  --danger: var(--error);
+  --border-color: var(--outline-variant);
+
+  /* ---- Typography ---- */
+  --font-display: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  --font-headline: var(--font-display);
+  --font-body: var(--font-display);
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Consolas, "Liberation Mono", monospace;
+
+  /* display-lg 36/42 700 -0.5 | headline-lg 24/30 600 -0.2 | headline-md 20/26 600
+     title-md 16/22 600 | body-md 14/20 400 | body-sm 13/18 400
+     label-lg 14/20 600 | label-sm 12/16 500 +0.2 | mono-md 13/18 500 | mono-sm 12/16 500 */
+  --fs-display-lg: 36px; --lh-display-lg: 42px;
+  --fs-headline-lg: 24px; --lh-headline-lg: 30px;
+  --fs-headline-md: 20px; --lh-headline-md: 26px;
+  --fs-title: 16px; --lh-title: 22px;
+  --fs-body: 14px; --lh-body: 20px;
+  --fs-body-sm: 13px; --lh-body-sm: 18px;
+  --fs-label: 14px; --lh-label: 20px;
+  --fs-label-sm: 12px; --lh-label-sm: 16px;
+  --fs-mono: 13px; --lh-mono: 18px;
+  --fs-mono-sm: 12px; --lh-mono-sm: 16px;
+
+  /* ---- Spacing · 4px base ---- */
+  --gutter-xs: 4px;
+  --gutter-sm: 8px;
+  --gutter-md: 16px;
+  --gutter-lg: 24px;
+  --gutter-xl: 32px;
+  --section: 48px;
+  --page-margin: 24px;
+
+  /* ---- Elevation ---- */
+  /* 层次靠色阶 + 1.5px 边框，不用阴影 */
+  --border-width: 1.5px;
+  --scrim: rgba(0, 0, 0, .4);
+
+  /* ---- Shapes ---- */
+  --r-sm: 6px;
+  --r-default: 8px;
+  --r-md: 10px;
+  --r-lg: 14px;
+  --r-xl: 20px;
+  --r-full: 9999px;
+
+  /* ---- Motion ---- */
+  --dur-state: 100ms;
+  --dur-surface-enter: 220ms;
+  --dur-surface-exit: 150ms;
+  --ease-state: ease-out;
+  --ease-enter: cubic-bezier(.2, 0, 0, 1);
+  --ease-exit: cubic-bezier(.3, 0, 1, 1);
+}
+
+/* ---- Dark 色板：结构保留，本期不调校 ---- */
+:root[data-theme="dark"] {
+  --primary: #adc6ff;
+  --on-primary: #002e68;
+  --primary-container: #0969da;
+  --on-primary-container: #ecf0ff;
+  --secondary: #78dc86;
+  --on-secondary: #003913;
+  --secondary-container: #007930;
+  --on-secondary-container: #99fea4;
+  --tertiary: #d3bbff;
+  --on-tertiary: #3f008d;
+  --error: #ffb3ae;
+  --on-error: #68000c;
+  --error-container: #930016;
+  --on-error-container: #ffdad7;
+  --background: #0c141b;
+  --on-background: #dbe3ee;
+  --surface: #0c141b;
+  --surface-dim: #0c141b;
+  --surface-bright: #323a42;
+  --surface-lowest: #070f16;
+  --surface-low: #151c24;
+  --surface-container: #192028;
+  --surface-high: #232b33;
+  --surface-highest: #2e363e;
+  --on-surface: #dbe3ee;
+  --surface-variant: #424753;
+  --on-surface-variant: #c2c6d6;
+  --outline: #8c909f;
+  --outline-variant: #424753;
+  --inverse-surface: #dbe3ee;
+  --inverse-on-surface: #293139;
+  --inverse-primary: #005bc0;
+  --danger: var(--error);
+  --border-color: var(--outline-variant);
+}

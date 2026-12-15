@@ -75,6 +75,31 @@ describe("XmlWriter", () => {
     expect(content).toContain("<recovered>0</recovered>");
   });
 
+  it("收尾时写出未 flush 的剩余行（不依赖显式 flush）", async () => {
+    const fp = join(dir, "tail.xml");
+    const w = new XmlWriter({ filePath: fp, metadata: META, flushIntervalMs: 60_000, maxFailRounds: 3, failRetryMs: 1, pendingCapBytes: 10 * 1024 * 1024, log: noopLog });
+    await w.open();
+    for (let i = 0; i < 5; i++) w.push(makeChatRow(i));
+    const res = await w.close();
+    expect(res.events).toBe(5);
+    const content = await readFile(fp, "utf8");
+    expect((content.match(/<d p=/g) ?? []).length).toBe(5);
+    // 事件行在 end 块之前
+    expect(content.indexOf("<d p=")).toBeLessThan(content.indexOf("<end>"));
+    expect(content.trimEnd().endsWith("</i>")).toBe(true);
+  });
+
+  it("主播名含 $ 替换序列时按字面写入", async () => {
+    const fp = join(dir, "dollar.xml");
+    const w = new XmlWriter({ filePath: fp, metadata: { ...META, user_name: "A$&B$`C$1D", room_title: "标题$'" }, flushIntervalMs: 60_000, maxFailRounds: 3, failRetryMs: 1, pendingCapBytes: 10 * 1024 * 1024, log: noopLog });
+    await w.open();
+    w.push(makeChatRow(0));
+    await w.close();
+    const content = await readFile(fp, "utf8");
+    expect(content).toContain("<user_name>A$&amp;B$`C$1D</user_name>");
+    expect(content).toContain("<room_title>标题$&apos;</room_title>");
+  });
+
   it("空会话文件自动删除（决策 #8）", async () => {
     const fp = join(dir, "empty.xml");
     const w = new XmlWriter({ filePath: fp, metadata: META, flushIntervalMs: 60_000, maxFailRounds: 3, failRetryMs: 1, pendingCapBytes: 10 * 1024 * 1024, log: noopLog });

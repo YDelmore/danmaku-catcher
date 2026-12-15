@@ -78,6 +78,41 @@ describe("JSONL 行格式", () => {
     expect(JSON.parse(noRaw.line).raw).toBeUndefined();
   });
 
+  it("JsonlWriter.close 写出未 flush 的剩余行", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dc-jl-"));
+    const w = new JsonlWriter(join(dir, "s.jsonl"));
+    await w.open();
+    for (let i = 0; i < 5; i++) w.push(formatJsonlRow(ev("chat", i, { chat: { text: "hi", color: "#FFFFFF", mode: 1 } }), true));
+    await w.close();
+    const lines = (await readFile(join(dir, "s.jsonl"), "utf8")).trim().split("\n");
+    expect(lines).toHaveLength(5);
+    expect(JSON.parse(lines.at(-1) ?? "{}").type).toBe("chat");
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("Session 收尾后 JSONL 不丢末尾事件（手动停止路径）", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "dc-fin-"));
+    const { Session } = await import("../src/core/session.js");
+    const cfg = {
+      storageRoot: dir,
+      platform: "huya",
+      roomId: "r1",
+      saveRaw: false,
+      flushIntervalMs: 60_000,
+      statsIntervalMs: 60_000,
+      shortSessionMin: 5,
+      shortSessionMsgs: 50,
+      log: { info: () => {}, warn: () => {}, error: () => {} },
+    };
+    const s = new Session(cfg, { ownerName: null, roomTitle: null, liveStartTime: 0 });
+    await s.open();
+    for (let i = 0; i < 20; i++) s.onEvent(ev("chat", i, { chat: { text: "hi", color: "#FFFFFF", mode: 1 } }));
+    await s.finish({ stopped: true });
+    const lines = (await readFile(s.jsonlPath, "utf8")).trim().split("\n");
+    expect(lines).toHaveLength(20);
+    await rm(dir, { recursive: true, force: true });
+  });
+
   it("enter/online 超集事件只进 JSONL（session.onEvent 不写 XML）", async () => {
     const dir = await mkdtemp(join(tmpdir(), "dc-s-"));
     const { Session } = await import("../src/core/session.js");

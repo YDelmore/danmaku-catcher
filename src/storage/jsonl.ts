@@ -62,8 +62,8 @@ export class JsonlWriter {
     return this.lineCount;
   }
 
-  async flush(): Promise<void> {
-    if (this.closed || this.pending.length === 0) return;
+  async flush(force = false): Promise<void> {
+    if ((!force && this.closed) || this.pending.length === 0) return;
     const payload = this.pending.join("\n") + "\n";
     this.pending = [];
     try {
@@ -77,7 +77,7 @@ export class JsonlWriter {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    await this.flush();
+    await this.flush(true);
     // 空文件删除
     if (this.lineCount === 0) {
       await import("node:fs/promises").then((m) => m.rm(this.filePath, { force: true }));

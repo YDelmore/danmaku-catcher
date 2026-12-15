@@ -3,333 +3,680 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>弹幕播放器</title>
+<title>弹幕播放器 · danmaku-catcher</title>
 <style>
 :root {
-  --bg: #0d0f14; --bg-soft: #14171f; --card: #1a1e28; --border: #272d3d; --border-soft: #1f2432;
-  --text: #e7ecf3; --muted: #8b94a7; --muted-2: #5b6478;
-  --accent: #4f8cff; --green: #34d399; --red: #f87171; --yellow: #fbbf24;
+  --bg: #08090b; --card: #101318; --card-hover: #141820;
+  --surface: #151921; --surface-hi: #1b2029;
+  --border: #232830; --border-soft: #1a1e25;
+  --text: #e8eaee; --muted: #a0a7b3; --muted-2: #6c7380;
+  --accent: #8ba7ff; --accent-solid: #4567e8; --accent-hover: #5275f0;
+  --accent-soft: rgba(139,167,255,.11);
+  --green: #4ed8a0; --red: #f0787e; --yellow: #e5b45c;
+  --yellow-soft: rgba(229,180,92,.1); --purple: #b6a2ea; --purple-soft: rgba(182,162,234,.1);
+  --r: 9px; --r-sm: 6px; --gutter: 32px;
 }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: var(--bg); color: var(--text); font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 14px; height: 100vh; display: flex; flex-direction: column; overflow: hidden; -webkit-font-smoothing: antialiased; }
-::-webkit-scrollbar { width: 8px; }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-header { display: flex; align-items: center; gap: 12px; padding: 0 20px; height: 52px; background: var(--bg-soft); border-bottom: 1px solid var(--border-soft); flex: none; }
-header h1 { font-size: 14px; font-weight: 600; }
-header .info { color: var(--muted-2); font-size: 12px; }
-header .back { color: var(--muted-2); text-decoration: none; cursor: pointer; font-size: 13px; }
-header .back:hover { color: var(--muted); }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  font-size: 13.5px; line-height: 1.55; height: 100vh;
+  display: flex; flex-direction: column; overflow: hidden; -webkit-font-smoothing: antialiased;
+}
+::-webkit-scrollbar { width: 10px; }
+::-webkit-scrollbar-thumb { background: #262b34; border-radius: 5px; border: 2px solid var(--bg); background-clip: padding-box; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+button, select, input { font: inherit; color: inherit; }
+
+/* 顶栏 */
+header {
+  display: flex; align-items: center; gap: 14px;
+  height: 60px; padding: 0 var(--gutter);
+  background: var(--bg); border-bottom: 1px solid var(--border-soft); flex: none;
+}
+.back-link {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  color: var(--muted); text-decoration: none; font-size: 13px;
+  min-height: 32px; padding: 5px 10px 5px 0; border-radius: var(--r-sm); transition: color .14s, background .14s;
+}
+.back-link:hover { color: var(--text); background: var(--surface); }
+.back-link svg { width: 16px; height: 16px; }
+header h1 { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+header .info { color: var(--muted-2); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* 舞台 */
 main { flex: 1; display: flex; min-height: 0; }
-#stage-wrap { flex: 1; position: relative; min-height: 0; overflow: hidden; background: #000; }
-#video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-#dm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#no-video-tip { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--muted-2); font-size: 13px; pointer-events: none; }
-#no-video-tip kbd { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-family: inherit; }
-#settings-btn { position: absolute; top: 12px; right: 14px; z-index: 5; background: rgba(20,23,31,.85); border: 1px solid var(--border-soft); color: var(--muted); border-radius: 7px; padding: 5px 12px; cursor: pointer; font-size: 12px; }
-#settings-btn:hover { color: var(--text); }
-#settings { position: absolute; top: 48px; right: 14px; z-index: 6; background: rgba(20,23,31,.95); border: 1px solid var(--border); border-radius: 10px; padding: 14px; width: 220px; display: none; flex-direction: column; gap: 12px; backdrop-filter: blur(8px); }
+#stage-wrap { flex: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; background: #050608; }
+#stage-wrap.drag-over::after {
+  content: "松开以载入本地视频与弹幕同步回放";
+  position: absolute; inset: 14px; z-index: 12; display: flex; align-items: center; justify-content: center;
+  border: 1px dashed var(--accent); border-radius: var(--r); background: rgba(8,9,11,.88);
+  color: var(--text); font-size: 14px; pointer-events: none;
+}
+#video, #dm-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#video { object-fit: contain; }
+#dm-canvas { pointer-events: none; }
+
+#no-video-tip {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 12px;
+  color: var(--muted); font-size: 13px; pointer-events: none; text-align: center;
+  padding: 24px; transition: opacity .2s;
+}
+#no-video-tip.hidden { visibility: hidden; opacity: 0; }
+#no-video-tip .tip-title { font-size: 14px; color: var(--text); font-weight: 500; }
+#no-video-tip .tip-keys { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; color: var(--muted-2); font-size: 12px; }
+#no-video-tip kbd {
+  background: var(--surface); border: 1px solid var(--border); color: var(--muted);
+  border-radius: 5px; padding: 2px 7px; font-family: inherit; font-size: 12px;
+}
+
+/* 设置按钮与浮层 */
+#settings-btn {
+  position: absolute; top: 18px; right: var(--gutter); z-index: 6;
+  display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 6px 13px;
+  background: rgba(16,19,24,.9); border: 1px solid var(--border); color: var(--text);
+  border-radius: var(--r-sm); cursor: pointer; font-size: 12.5px; transition: background .14s, border-color .14s;
+}
+#settings-btn:hover { background: var(--surface-hi); border-color: #343a45; }
+#settings-btn svg { width: 15px; height: 15px; }
+#settings {
+  position: absolute; top: 62px; right: var(--gutter); z-index: 8;
+  background: rgba(16,19,24,.98); border: 1px solid var(--border); border-radius: var(--r);
+  padding: 8px 18px 16px; width: 280px; display: none; flex-direction: column;
+}
 #settings.open { display: flex; }
-#settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--muted); }
-#settings .row input[type=range] { width: 110px; accent-color: var(--accent); }
-#settings .row select { background: var(--bg-soft); color: var(--text); border: 1px solid var(--border-soft); border-radius: 5px; padding: 3px 6px; font-size: 12px; }
-#settings .row label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-#side { flex: none; width: 300px; background: var(--bg-soft); border-left: 1px solid var(--border-soft); display: none; flex-direction: column; min-height: 0; }
+.set-title {
+  font-size: 11px; color: var(--muted-2); text-transform: uppercase; letter-spacing: .07em;
+  padding: 14px 0 8px; border-bottom: 1px solid var(--border-soft); margin-bottom: 6px;
+}
+#settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--muted); min-height: 34px; }
+#settings .row .val { color: var(--text); font-size: 12px; font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+#settings .row .range-wrap { display: inline-flex; align-items: center; gap: 8px; }
+#settings .row input[type=range] { width: 100px; accent-color: var(--accent-solid); cursor: pointer; }
+#settings .row select { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 5px; padding: 4px 8px; font-size: 12px; min-height: 30px; }
+#settings .row label.chk { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; color: var(--text); width: 100%; }
+#settings .row input[type=checkbox] { width: 15px; height: 15px; accent-color: var(--accent-solid); cursor: pointer; }
+
+/* 时间窗侧栏 */
+#side { flex: none; width: 320px; background: var(--bg); border-left: 1px solid var(--border-soft); display: none; flex-direction: column; min-height: 0; }
 #side.open { display: flex; }
-#side h3 { font-size: 12px; color: var(--muted-2); font-weight: 500; padding: 12px 12px 8px; flex: none; letter-spacing: .3px; }
-#side-list { flex: 1; overflow-y: auto; padding: 0 8px 10px; }
-.dm-row { padding: 3px 8px; border-radius: 4px; font-size: 12.5px; display: flex; gap: 6px; align-items: baseline; }
-.dm-row:hover, .dm-row.cur { background: var(--card); }
-.dm-row .badge { font-size: 10px; padding: 0 4px; border-radius: 3px; flex: none; background: var(--card); color: var(--muted-2); height: 15px; line-height: 15px; margin-top: 1px; }
-.dm-row .badge.gift { background: rgba(251,191,36,.15); color: var(--yellow); }
-.dm-row .user { color: var(--accent); flex: none; max-width: 105px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dm-row .text { word-break: break-all; }
-.dm-row .ts { color: var(--muted-2); font-size: 10.5px; flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
-#controls { flex: none; background: var(--bg-soft); border-top: 1px solid var(--border-soft); padding: 10px 18px 14px; }
-#progress-zone { position: relative; height: 30px; cursor: pointer; margin-bottom: 6px; }
-#heat { position: absolute; bottom: 14px; left: 0; right: 0; height: 16px; }
+.side-head { display: flex; align-items: center; justify-content: space-between; padding: 16px var(--gutter) 12px; border-bottom: 1px solid var(--border-soft); }
+.side-head h2 { font-size: 13px; font-weight: 600; }
+.side-hint { font-size: 11px; color: var(--muted-2); }
+#side-list { flex: 1; overflow-y: auto; padding: 8px 16px; display: flex; flex-direction: column; gap: 2px; }
+.dm-row {
+  width: 100%; text-align: left; background: transparent; border: none;
+  padding: 6px 9px; border-radius: var(--r-sm); font-size: 13px;
+  display: flex; gap: 7px; align-items: baseline; cursor: pointer;
+}
+.dm-row:hover, .dm-row.cur { background: var(--surface); }
+.dm-row.cur { box-shadow: inset 2px 0 0 var(--accent); }
+.dm-row .badge { font-size: 11.5px; padding: 0 5px; border-radius: 4px; background: var(--purple-soft); color: var(--purple); }
+.dm-row .badge.gift { background: var(--yellow-soft); color: var(--yellow); }
+.dm-row .user { color: var(--accent); max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-row .text { color: var(--text); overflow-wrap: anywhere; flex: 1; min-width: 0; }
+.dm-row .ts { color: var(--muted-2); font-size: 12px; margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* 控制条 */
+#controls { flex: none; background: var(--bg); border-top: 1px solid var(--border-soft); padding: 12px var(--gutter) 18px; }
+#progress-zone { position: relative; height: 32px; cursor: pointer; touch-action: none; }
+#heat { position: absolute; bottom: 13px; left: 0; right: 0; height: 16px; pointer-events: none; }
 #heat canvas { width: 100%; height: 100%; display: block; }
-#bar { position: absolute; bottom: 6px; left: 0; right: 0; height: 4px; background: var(--border-soft); border-radius: 2px; }
+#bar { position: absolute; bottom: 4px; left: 0; right: 0; height: 4px; background: #232830; border-radius: 2px; }
 #bar-fill { height: 100%; width: 0; background: var(--accent); border-radius: 2px; position: relative; }
-#bar-fill::after { content: ""; position: absolute; right: -5px; top: -3px; width: 10px; height: 10px; background: #fff; border-radius: 50%; box-shadow: 0 0 4px rgba(79,140,255,.8); }
-#ctrl-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-#ctrl-row button { background: var(--card); color: var(--text); border: 1px solid var(--border-soft); border-radius: 7px; padding: 6px 13px; cursor: pointer; font-size: 13px; transition: border-color .15s; }
-#ctrl-row button:hover { border-color: var(--accent); }
-#ctrl-row button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-#ctrl-row .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; min-width: 132px; }
-#ctrl-row select { background: var(--card); color: var(--text); border: 1px solid var(--border-soft); border-radius: 6px; padding: 5px 8px; font-size: 12.5px; }
-#ctrl-row label { color: var(--muted-2); font-size: 12px; display: flex; align-items: center; gap: 5px; cursor: pointer; }
-#seek-tip { position: absolute; bottom: 20px; transform: translateX(-50%); background: var(--card); border: 1px solid var(--border); border-radius: 5px; padding: 2px 9px; font-size: 11px; pointer-events: none; display: none; white-space: nowrap; z-index: 2; }
-#stats-overlay { position: absolute; top: 10px; left: 12px; font-size: 11px; color: rgba(139,148,167,.8); background: rgba(0,0,0,.4); padding: 4px 9px; border-radius: 5px; display: none; pointer-events: none; }
-.empty { color: var(--muted-2); text-align: center; padding: 40px 0; }
+#bar-fill::after { content: ""; position: absolute; right: -5px; top: -4px; width: 12px; height: 12px; background: #e8eaee; border-radius: 50%; }
+#seek-tip {
+  position: absolute; bottom: 26px; transform: translateX(-50%); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 5px; padding: 3px 9px; font-size: 12px;
+  pointer-events: none; display: none; white-space: nowrap; z-index: 3; font-variant-numeric: tabular-nums;
+}
+#ctrl-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ctrl-group { display: inline-flex; align-items: center; gap: 6px; }
+.ctrl-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 5px 13px; border-radius: var(--r-sm);
+  background: var(--surface); color: var(--text); border: 1px solid var(--border);
+  cursor: pointer; font-size: 12.5px; white-space: nowrap; transition: background .14s, border-color .14s;
+}
+.ctrl-btn:hover { background: var(--surface-hi); border-color: #343a45; }
+.ctrl-btn.primary { background: var(--accent-solid); border-color: var(--accent-solid); color: #fff; font-weight: 500; min-width: 68px; }
+.ctrl-btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.ctrl-btn.active { background: var(--accent-soft); border-color: rgba(139,167,255,.35); color: var(--accent); }
+.ctrl-btn svg { width: 15px; height: 15px; }
+#ctrl-row .time { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; white-space: nowrap; min-width: 120px; }
+.ctrl-field { display: inline-flex; align-items: center; gap: 7px; color: var(--muted-2); font-size: 12px; }
+.ctrl-field select { min-height: 34px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 4px 8px; font-size: 12.5px; }
+#vol-wrap { display: none; align-items: center; gap: 7px; }
+#vol-wrap.show { display: inline-flex; }
+#vol-range { width: 76px; accent-color: var(--accent-solid); cursor: pointer; }
+.ctrl-right { margin-left: auto; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+
+.err-screen { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 32px; text-align: center; color: var(--muted); }
+.err-screen h2 { font-size: 16px; color: var(--text); }
+.err-screen p { font-size: 13px; color: var(--muted-2); max-width: 46ch; }
+.empty { color: var(--muted-2); text-align: center; padding: 28px 12px; font-size: 13px; }
+
+@media (max-width: 767px) {
+  :root { --gutter: 18px; }
+  header { gap: 8px; }
+  header .info { display: none; }
+  main { flex-direction: column; }
+  #side { width: 100%; height: 38vh; border-left: none; border-top: 1px solid var(--border-soft); }
+  .ctrl-right { margin-left: 0; }
+  #settings-btn { right: var(--gutter); }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
 </style>
 </head>
 <body>
 <header>
-  <span class="back" onclick="location.href='../'">« 返回控制台</span>
+  <a class="back-link" href="./">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+    <span>返回控制台</span>
+  </a>
   <h1 id="h-title">弹幕播放器</h1>
   <span class="info" id="h-info">加载中…</span>
 </header>
-<main>
+
+<main id="main-area">
   <div id="stage-wrap">
-    <video id="video" style="display:none"></video>
-    <canvas id="dm-canvas"></canvas>
+    <video id="video" style="display:none" playsinline data-full-bleed></video>
+    <canvas id="dm-canvas" aria-label="弹幕渲染画布" data-full-bleed></canvas>
     <div id="no-video-tip">
-      <div style="font-size:15px">拖入本地视频可与弹幕同步回放</div>
-      <div><kbd>空格</kbd> 播放/暂停 · <kbd>←</kbd><kbd>→</kbd> ±5s · <kbd>↑</kbd><kbd>↓</kbd> 倍速</div>
+      <div class="tip-title">拖入本地视频可与弹幕同步回放，或直接点击“播放”纯看弹幕</div>
+      <div class="tip-keys">
+        <kbd>空格</kbd><span>播放/暂停</span>
+        <span>·</span>
+        <kbd>←</kbd><kbd>→</kbd><span>±5 秒</span>
+        <span>·</span>
+        <kbd>↑</kbd><kbd>↓</kbd><span>增/减倍速</span>
+        <span>·</span>
+        <kbd>F</kbd><span>全屏</span>
+      </div>
     </div>
-    <div id="stats-overlay"></div>
-    <button id="settings-btn">弹幕设置</button>
-    <div id="settings">
-      <div class="row"><span>显示区域</span>
+    <button type="button" id="settings-btn" aria-expanded="false" aria-controls="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>弹幕设置</span>
+    </button>
+    <div id="settings" role="dialog" aria-label="弹幕显示设置">
+      <div class="set-title">显示</div>
+      <div class="row">
+        <label for="c-area">显示区域</label>
         <select id="c-area">
           <option value="full">全屏</option>
           <option value="half" selected>半屏（上半）</option>
           <option value="quarter">1/4 屏</option>
         </select>
       </div>
-      <div class="row"><span>字体大小</span><input type="range" id="c-font" min="12" max="34" value="19" step="1"></div>
-      <div class="row"><span>不透明度</span><input type="range" id="c-opacity" min="10" max="100" value="85"></div>
-      <div class="row"><span>弹幕速度</span><input type="range" id="c-speed" min="4" max="20" value="9" step="1"></div>
-      <div class="row"><label><input type="checkbox" id="c-gift" checked> 显示礼物/进场</label></label></div>
-      <div class="row"><label><input type="checkbox" id="c-bold" checked> 加粗</label></div>
+      <div class="row">
+        <label for="c-font">字体大小</label>
+        <span class="range-wrap">
+          <input type="range" id="c-font" min="14" max="34" value="19" step="1">
+          <span class="val" id="v-font">19px</span>
+        </span>
+      </div>
+      <div class="row">
+        <label for="c-opacity">不透明度</label>
+        <span class="range-wrap">
+          <input type="range" id="c-opacity" min="15" max="100" value="85" step="5">
+          <span class="val" id="v-opacity">85%</span>
+        </span>
+      </div>
+      <div class="set-title">样式</div>
+      <div class="row">
+        <label for="c-speed">弹幕速度</label>
+        <span class="range-wrap">
+          <input type="range" id="c-speed" min="1" max="10" value="6" step="1">
+          <span class="val" id="v-speed">9s</span>
+        </span>
+      </div>
+      <div class="set-title">内容</div>
+      <div class="row"><label class="chk"><input type="checkbox" id="c-gift" checked> 显示礼物与进场</label></div>
+      <div class="row"><label class="chk"><input type="checkbox" id="c-bold" checked> 字体加粗</label></div>
+      <div class="row"><label class="chk"><input type="checkbox" id="c-stroke" checked> 黑色描边（平台效果）</label></div>
+      <div class="row"><label class="chk"><input type="checkbox" id="c-fixed" checked> 显示顶部/底部弹幕</label></div>
+      <div class="row"><label class="chk"><input type="checkbox" id="c-fastlong"> 长弹幕等速（虎牙式）</label></div>
     </div>
   </div>
-  <aside id="side">
-    <h3 id="side-title">时间窗弹幕</h3>
+  <aside id="side" aria-label="时间窗弹幕侧栏">
+    <div class="side-head">
+      <h2 id="side-title">时间窗弹幕</h2>
+      <span class="side-hint">点击可跳转</span>
+    </div>
     <div id="side-list"></div>
   </aside>
 </main>
+
 <div id="controls">
-  <div id="progress-zone">
+  <div id="progress-zone" role="slider" tabindex="0" aria-label="播放进度" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
     <div id="heat"><canvas></canvas></div>
     <div id="bar"><div id="bar-fill"></div></div>
     <div id="seek-tip"></div>
   </div>
   <div id="ctrl-row">
-    <button class="primary" id="btn-play">播放</button>
-    <span class="time" id="time">00:00:00 / 00:00:00</span>
-    <button onclick="nudge(-10)">« 10s</button>
-    <button onclick="nudge(10)">10s »</button>
-    <span style="color:var(--muted-2);font-size:12px">倍速</span>
-    <select id="speed">
-      <option>0.5</option><option>0.75</option><option>1</option><option selected>2</option>
-      <option>4</option><option>8</option><option>16</option>
-    </select>
-    <label><input type="checkbox" id="c-video"> 载入视频</label>
-    <button id="btn-side">侧栏</button>
+    <div class="ctrl-group">
+    <button type="button" class="ctrl-btn primary" id="btn-play">播放</button>
+    <button type="button" class="ctrl-btn" id="btn-back10">−10s</button>
+    <button type="button" class="ctrl-btn" id="btn-fwd10">+10s</button>
+    </div>
+    <span class="time" id="time">00:00 / 00:00</span>
+    <div class="ctrl-group">
+    <label class="ctrl-field">
+      <span>倍速</span>
+      <select id="speed">
+        <option value="0.5">0.5×</option>
+        <option value="0.75">0.75×</option>
+        <option value="1" selected>1×</option>
+        <option value="1.5">1.5×</option>
+        <option value="2">2×</option>
+        <option value="4">4×</option>
+        <option value="8">8×</option>
+        <option value="16">16×</option>
+      </select>
+    </label>
+    <div id="vol-wrap">
+      <button type="button" class="ctrl-btn" id="btn-mute" aria-label="静音切换">音量</button>
+      <input type="range" id="vol-range" min="0" max="100" value="80" aria-label="音量大小">
+    </div>
+    </div>
+    <div class="ctrl-right">
+      <input type="file" id="file-video" accept="video/*" hidden>
+      <button type="button" class="ctrl-btn" id="btn-video">载入视频</button>
+      <button type="button" class="ctrl-btn" id="btn-clear-video" style="display:none">移除视频</button>
+      <button type="button" class="ctrl-btn" id="btn-side" aria-expanded="false">时间窗侧栏</button>
+      <button type="button" class="ctrl-btn" id="btn-fs">全屏</button>
+    </div>
   </div>
 </div>
+
 <script>
 "use strict";
+
 // ============ 参数与状态 ============
 const qs = new URLSearchParams(location.search);
+// 速度挡位 1(最慢 16s) → 10(最快 4s)，右拉变快符合直觉
+const SPEED_TO_DUR = [0, 16, 14.5, 13, 11.5, 10, 9, 7.8, 6.5, 5.2, 4];
+
 const S = {
-  platform: qs.get("p"), roomId: qs.get("r"), base: qs.get("b"),
+  platform: qs.get("p"),
+  roomId: qs.get("r"),
+  base: qs.get("b"),
   events: [],
   stats: null,
   dur: 0,
-  t: 0,                // 虚拟播放头（秒）
+  t: 0,
   playing: false,
-  speed: 2,
+  speed: 1,
   lastRaf: 0,
-  cursor: 0,           // 事件指针
+  cursor: 0,
   video: null,
-  // 弹幕引擎状态
-  active: [],          // 活跃弹幕对象
-  lanes: [],           // 轨道 [{usedUntil, y}]（B站式防重叠）
+  videoUrl: null,
+  sideOpen: false,
+  sideHover: false,
+  scrubbing: false,
+  active: [],           // 屏上弹幕（滚动 + 顶部 + 底部）
+  lanes: [],            // 滚动轨道，存最后一条 item
+  topLanes: [],         // 顶部固定弹幕槽：{ until: 秒 }
+  bottomLanes: [],      // 底部固定弹幕槽：{ until: 秒 }
+  pool: [],             // 弹幕对象池
+  glyphs: new Map(),    // 文字位图缓存（离屏 canvas，避免每帧重复描边）
+  glyphTick: 0,         // LRU 时钟
   cfg: {
-    area: "half",      // full | half | quarter
+    area: "half",
     font: 19,
     opacity: 0.85,
-    dmSpeed: 9,        // 全屏穿越秒数（速度感）
+    dmSpeed: 9,
     showGift: true,
     bold: true,
+    stroke: true,
+    fixed: true,
+    fastLong: false,
   },
 };
+const GLYPH_MAX = 600;  // 位图缓存上限
+const FIXED_DUR = 4;    // 顶部/底部弹幕停留秒数
+
 const $ = (id) => document.getElementById(id);
 const stageWrap = $("stage-wrap");
 const cv = $("dm-canvas");
 const ctx = cv.getContext("2d");
 const heatCv = document.querySelector("#heat canvas");
 const heatCtx = heatCv.getContext("2d");
+const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
 
 // ============ 工具 ============
 const fmtClock = (sec) => {
-  sec = Math.max(0, Math.floor(sec));
+  sec = Math.max(0, Math.floor(sec || 0));
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
   const pad = (n) => String(n).padStart(2, "0");
   return h > 0 ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
 async function api(path) {
   const r = await fetch(path);
-  if (!r.ok) throw new Error(`${path} -> ${r.status}`);
-  return r.json();
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.error || `${path} -> HTTP ${r.status}`);
+  return body;
 }
+
 function lowerBound(t) {
   let lo = 0, hi = S.events.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (S.events[mid].ts_elapsed < t) lo = mid + 1; else hi = mid; }
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((S.events[mid].ts_elapsed ?? 0) < t) lo = mid + 1;
+    else hi = mid;
+  }
   return lo;
+}
+
+function showLoadError(title, msg) {
+  $("h-info").textContent = "加载失败";
+  $("main-area").innerHTML = `
+    <div class="err-screen">
+      <h2>${esc(title)}</h2>
+      <p>${esc(msg)}</p>
+      <div style="display:flex;gap:10px">
+        <button type="button" class="ctrl-btn primary" onclick="location.reload()">重试</button>
+        <a class="ctrl-btn" href="./" style="text-decoration:none">返回控制台</a>
+      </div>
+    </div>`;
 }
 
 // ============ 加载 ============
 (async function load() {
   if (!S.platform || !S.roomId || !S.base) {
-    document.body.innerHTML = '<div class="empty">缺少参数 p/r/b</div>';
+    showLoadError("缺少场次参数", "URL 需要包含 p（平台）、r（房间号）与 b（场次名），请从监控控制台进入播放器。");
     return;
   }
-  const data = await api(`/api/sessions/${S.platform}/${S.roomId}/${S.base}?types=chat,gift,enter`);
-  S.events = data.events ?? [];
-  S.stats = data.stats;
-  let dur = 0;
   try {
-    const onlineKeys = Object.keys(S.stats?.timelines?.online ?? {});
-    const danmaKeys = Object.keys(S.stats?.timelines?.danma ?? {});
-    const tStat = Math.max(
-      Number(onlineKeys[onlineKeys.length - 1] ?? 0) + 10,
-      Number(danmaKeys[danmaKeys.length - 1] ?? 0) + 10,
-    );
-    const tEv = S.events.length ? S.events[S.events.length - 1].ts_elapsed : 0;
+    const data = await api(`/api/sessions/${encodeURIComponent(S.platform)}/${encodeURIComponent(S.roomId)}/${encodeURIComponent(S.base)}?types=chat,gift,enter&raw=0`);
+    S.events = (data.events ?? []).sort((a, b) => (a.ts_elapsed ?? 0) - (b.ts_elapsed ?? 0));
+    S.stats = data.stats;
+
+    let dur = 0;
+    const onlineKeys = Object.keys(S.stats?.timelines?.online ?? {}).map(Number).filter(Number.isFinite);
+    const danmaKeys = Object.keys(S.stats?.timelines?.danma ?? {}).map(Number).filter(Number.isFinite);
+    // stats 时间线键是 10 秒桶序号，必须 ×10 换算为秒
+    const maxBucket = Math.max(onlineKeys.length ? Math.max(...onlineKeys) : -1, danmaKeys.length ? Math.max(...danmaKeys) : -1);
+    const tStat = maxBucket >= 0 ? (maxBucket + 1) * 10 : 0;
+    const tEv = S.events.length ? (S.events[S.events.length - 1].ts_elapsed ?? 0) : 0;
     dur = Math.max(tStat, tEv);
-  } catch {}
-  S.dur = dur;
-  const st = S.stats?.session ?? {};
-  $("h-title").textContent = `弹幕播放器 · ${st.user_name ?? S.roomId}`;
-  $("h-info").textContent = `${S.events.length.toLocaleString()} 事件 · ${fmtClock(dur)} · ${(S.stats?.summary?.danmu_count ?? 0).toLocaleString()} 弹幕`;
-  drawHeat();
-  resize();
-  bindUI();
-  requestAnimationFrame(tick);
+    S.dur = dur;
+
+    const st = S.stats?.session ?? {};
+    const owner = st.user_name || S.roomId;
+    $("h-title").textContent = `弹幕播放器 · ${owner}`;
+    document.title = `${owner} · 弹幕播放器`;
+    const danmuCnt = S.stats?.summary?.danmu_count ?? S.events.filter((e) => e.type === "chat").length;
+    $("h-info").textContent = `${S.events.length.toLocaleString("zh-CN")} 事件 · ${fmtClock(dur)} · ${danmuCnt.toLocaleString("zh-CN")} 弹幕`;
+    $("progress-zone").setAttribute("aria-valuemax", String(Math.round(dur)));
+
+    drawHeat();
+    resize();
+    bindUI();
+    updateUI();
+    requestAnimationFrame(tick);
+  } catch (e) {
+    showLoadError("无法加载该场次弹幕", e.message);
+  }
 })();
 
-// ============ 热度条 ============
+// ============ 热度条（与进度条 S.dur 1:1 对齐） ============
 function drawHeat() {
-  const dpr = window.devicePixelRatio || 1;
+  const k = dpr();
   const w = heatCv.clientWidth || 800;
-  heatCv.width = w * dpr; heatCv.height = 16 * dpr;
-  heatCtx.scale(dpr, dpr);
-  heatCtx.clearRect(0, 0, w, 16);
+  const h = 18;
+  heatCv.width = Math.round(w * k);
+  heatCv.height = Math.round(h * k);
+  heatCtx.setTransform(k, 0, 0, k, 0, 0);
+  heatCtx.clearRect(0, 0, w, h);
+
   const danma = S.stats?.timelines?.danma ?? {};
-  const pts = Object.entries(danma).map(([b, v]) => [Number(b) * 10, v]);
+  const pts = Object.entries(danma)
+    .map(([b, v]) => [Number(b) * 10, Number(v)])
+    .filter(([t]) => Number.isFinite(t))
+    .sort((a, b) => a[0] - b[0]);
   if (!pts.length) return;
   const max = Math.max(...pts.map((p) => p[1]), 1);
   const sm = pts.map(([t, v], i) => {
     const win = pts.slice(Math.max(0, i - 2), i + 3);
     return [t, win.reduce((a, p) => a + p[1], 0) / win.length];
   });
-  const t1 = Math.max(...sm.map((p) => p[0]), 1);
-  const x = (t) => (t / t1) * (w - 2) + 1;
-  const grad = heatCtx.createLinearGradient(0, 0, 0, 16);
-  grad.addColorStop(0, "rgba(79,140,255,.85)");
-  grad.addColorStop(1, "rgba(79,140,255,.2)");
+  const denom = Math.max(S.dur, sm[sm.length - 1][0], 1);
+  const x = (t) => Math.min(w - 1, Math.max(1, (t / denom) * (w - 2) + 1));
+
+  const grad = heatCtx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, "rgba(106, 164, 255, .85)");
+  grad.addColorStop(1, "rgba(106, 164, 255, .15)");
   heatCtx.fillStyle = grad;
   heatCtx.beginPath();
-  heatCtx.moveTo(0, 16);
-  for (const [t, v] of sm) heatCtx.lineTo(x(t), 16 - (v / max) * 15);
-  heatCtx.lineTo(w, 16);
+  heatCtx.moveTo(x(sm[0][0]), h);
+  for (const [t, v] of sm) heatCtx.lineTo(x(t), h - (v / max) * (h - 2));
+  heatCtx.lineTo(x(sm[sm.length - 1][0]), h);
   heatCtx.closePath();
   heatCtx.fill();
 }
 
-// ============ 弹幕渲染引擎（B站/虎牙/斗鱼式） ============
+// ============ 弹幕渲染引擎 ============
+// 设计对齐主流平台：离屏文字位图(缓存+描边) + 时间驱动位移 + 轨道防追尾 +
+// 顶/底部分流 + 对象池。所有位移由 (S.t - bornT) 求出，天然支持 seek 与倍速。
 function resize() {
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const k = dpr();
   const r = stageWrap.getBoundingClientRect();
-  cv.width = Math.max(1, r.width * dpr);
-  cv.height = Math.max(1, r.height * dpr);
+  cv.width = Math.max(1, Math.round(r.width * k));
+  cv.height = Math.max(1, Math.round(r.height * k));
+  S.glyphs.clear(); // DPR 或尺寸变化使位图缓存失效
 }
 window.addEventListener("resize", () => { resize(); drawHeat(); });
 
-/** 分配轨道：防重叠（B站算法——弹幕入轨后须等前一条尾部走远才可复用） */
-function allocLane(textW, durS) {
-  const areaH = areaHeight();
-  const lineH = S.cfg.font * 1.35;
-  const maxLanes = Math.max(1, Math.floor(areaH / lineH));
-  const now = S.t;
-  for (let i = 0; i < maxLanes; i++) {
-    if (!S.lanes[i] || S.lanes[i].freeAt <= now) {
-      S.lanes[i] = { freeAt: now + durS * 0.86, y: laneY(i, lineH) };
-      return S.lanes[i].y;
-    }
-  }
-  return null; // 轨道满：丢弃（性能保护）
-}
-/** 显示区域（半屏=上半区，B站默认；全屏=整屏；1/4=顶部小区域） */
 function areaHeight() {
   const h = cv.height / dpr();
   return S.cfg.area === "half" ? h * 0.5 : S.cfg.area === "quarter" ? h * 0.25 : h;
 }
-function laneY(i, lineH) {
-  return 8 + i * lineH + lineH / 2;
+
+function lineHeight() { return S.cfg.font * 1.4; }
+
+// 生成/复用文字位图：把描边+填充一次性烘到离屏 canvas，之后每帧只 drawImage
+function getGlyph(text, color, fontPx, weight, stroke) {
+  const k = dpr();
+  const key = `${stroke ? 1 : 0}|${weight}|${fontPx}|${color}|${text}`;
+  const hit = S.glyphs.get(key);
+  if (hit) { hit.at = ++S.glyphTick; return hit; }
+
+  const off = document.createElement("canvas");
+  const octx = off.getContext("2d");
+  const fontStr = `${weight} ${fontPx}px "Microsoft YaHei", "PingFang SC", sans-serif`;
+  octx.font = fontStr;
+  const textW = Math.ceil(octx.measureText(text).width);
+  const pad = stroke ? 4 : 2;
+  const cssW = textW + pad * 2;
+  const cssH = Math.ceil(fontPx * 1.5);
+  off.width = Math.max(1, Math.round(cssW * k));
+  off.height = Math.max(1, Math.round(cssH * k));
+  octx.setTransform(k, 0, 0, k, 0, 0);
+  octx.font = fontStr;
+  octx.textBaseline = "middle";
+
+  if (stroke) {
+    octx.lineJoin = "round";
+    octx.miterLimit = 2;
+    octx.lineWidth = 3;
+    octx.strokeStyle = "rgba(0,0,0,.92)";
+    octx.strokeText(text, pad, cssH / 2);
+  }
+  octx.fillStyle = color;
+  octx.fillText(text, pad, cssH / 2);
+
+  const g = { canvas: off, w: textW, cssW, cssH, pad, at: ++S.glyphTick };
+  S.glyphs.set(key, g);
+  if (S.glyphs.size > GLYPH_MAX) {
+    let oldestKey = null, oldestAt = Infinity;
+    for (const [kk, vv] of S.glyphs) {
+      if (vv.at < oldestAt) { oldestAt = vv.at; oldestKey = kk; }
+    }
+    if (oldestKey !== null) S.glyphs.delete(oldestKey);
+  }
+  return g;
 }
-const dpr = () => Math.min(window.devicePixelRatio || 1, 2);
+
+function obtainItem() { return S.pool.pop() ?? {}; }
+function releaseItem(it) {
+  it.g = null; it.text = null;
+  if (S.pool.length < 400) S.pool.push(it);
+}
+
+// 速度：durS 内从右边缘走到完全离开左边缘。长弹幕等速模式下按字数缩放时长。
+function speedFor(textW, stageW, durS) {
+  const base = (stageW + 20 + textW) / durS;
+  if (!S.cfg.fastLong) return { dur: durS, px: base };
+  // 等速：以固定基准宽度(约 22 字)的像素速度为准，长弹幕走得更久
+  const refW = S.cfg.font * 22;
+  const px = (stageW + 20 + refW) / durS;
+  return { dur: (stageW + 20 + textW) / px, px };
+}
+
+// 滚动轨道分配：尾部进场留白 + 防止后车追尾前车
+function allocLane(textW, dur, stageW) {
+  const lh = lineHeight();
+  const maxLanes = Math.max(1, Math.floor((areaHeight() - 16) / lh));
+  const now = S.t;
+  const newSpeed = (stageW + textW + 20) / dur;
+  for (let i = 0; i < maxLanes; i++) {
+    const prev = S.lanes[i];
+    if (!prev || now - prev.bornT >= prev.dur) {
+      return { idx: i, y: 12 + i * lh + lh / 2 };
+    }
+    const prevAge = now - prev.bornT;
+    const prevSpeed = prev.px;
+    const prevRight = (stageW + 10) - prevAge * prevSpeed + prev.g.w;
+    if (prevRight > stageW - 28) continue;               // 前一条尾部尚未进场
+    const newTravel = newSpeed * (prev.dur - prevAge);    // 前一条离屏前新弹幕的行程
+    if (newTravel <= stageW + 10) {
+      return { idx: i, y: 12 + i * lh + lh / 2 };
+    }
+  }
+  return null;
+}
+
+// 顶部/底部固定槽分配：同一槽在上一条消失前不可复用
+function allocFixedSlot(which) {
+  const arr = which === "top" ? S.topLanes : S.bottomLanes;
+  const lh = lineHeight();
+  const maxSlots = Math.max(1, Math.min(6, Math.floor((areaHeight() - 16) / lh)));
+  for (let i = 0; i < maxSlots; i++) {
+    if (!arr[i] || arr[i].until <= S.t) return i;
+  }
+  return -1;
+}
 
 function spawn(ev) {
-  const w = cv.width / dpr();
+  const stageW = cv.width / dpr();
   const font = S.cfg.font;
   const isGift = ev.type === "gift";
   const isEnter = ev.type === "enter";
-  const text = isGift ? `${ev.uname} 送出 ${ev.gift?.name}×${ev.gift?.count}` : isEnter ? `欢迎 ${ev.uname} 进入直播间` : ev.text;
+  const text = isGift
+    ? `${ev.uname || "匿名"} 送出 ${ev.gift?.name ?? "礼物"} ×${ev.gift?.count ?? 1}`
+    : isEnter
+      ? `欢迎 ${ev.uname || "匿名"}${ev.enter?.title ? "（" + ev.enter.title + "）" : ev.enter?.noble ? "（贵族）" : ""} 进入直播间`
+      : (ev.text ?? "");
+  if (!text) return;
+
   const weight = S.cfg.bold ? 700 : 400;
-  ctx.font = `${weight} ${isGift ? font + 2 : font}px "Microsoft YaHei", sans-serif`;
-  const fullW = ctx.measureText(text).width;
-  // 全屏穿越时长：速度参数（秒）——倍速越快视觉速度越快由时钟统一保证
-  const durS = S.cfg.dmSpeed;
-  const y = allocLane(fullW, durS);
-  if (y == null) return;
-  S.active.push({
-    text,
-    x: w + 10,
-    w: fullW,
-    y,
-    durS,
-    bornT: S.t,
-    color: isGift ? "#ffd21e" : isEnter ? "#9aa4bb" : (ev.color && ev.color !== "#ffffff" ? ev.color : "#ffffff"),
-    weight,
-    font: isGift ? font + 2 : font,
-    stroke: true,
-  });
+  const fs = isGift ? font + 2 : font;
+  const rawC = ev.color && /^#[0-9a-fA-F]{6}$/.test(ev.color) ? ev.color.toLowerCase() : null;
+  const color = isGift ? "#ffd54a" : isEnter ? "#c4b5fd" : (rawC && rawC !== "#ffffff" ? rawC : "#ffffff");
+  const g = getGlyph(text, color, fs, weight, S.cfg.stroke);
+
+  // 模式分流：1=滚动，5=顶部，4=底部；礼物/进场恒为滚动
+  const mode = isGift || isEnter ? 1 : (ev.mode ?? 1);
+  if (S.cfg.fixed && (mode === 4 || mode === 5)) {
+    const which = mode === 5 ? "top" : "bottom";
+    const slot = allocFixedSlot(which);
+    if (slot < 0) return;
+    const it = obtainItem();
+    it.kind = "fixed";
+    it.which = which;
+    it.slot = slot;
+    it.g = g;
+    it.color = color;
+    it.bornT = S.t;
+    it.dur = FIXED_DUR;
+    S.active.push(it);
+    (which === "top" ? S.topLanes : S.bottomLanes)[slot] = { until: S.t + FIXED_DUR + 0.25 };
+    return;
+  }
+
+  const sp = speedFor(g.w, stageW, S.cfg.dmSpeed);
+  const lane = allocLane(g.w, sp.dur, stageW);
+  if (!lane) return;                       // 轨道全满则丢弃，避免糊成一团
+  const it = obtainItem();
+  it.kind = "scroll";
+  it.g = g;
+  it.color = color;
+  it.w = g.w;
+  it.px = sp.px;
+  it.dur = sp.dur;
+  it.bornT = S.t;
+  it.lane = lane.idx;
+  it.y = lane.y;
+  S.lanes[lane.idx] = it;
+  S.active.push(it);
 }
 
 function render() {
-  const w = cv.width / dpr();
-  const h = cv.height / dpr();
-  ctx.setTransform(dpr(), 0, 0, dpr(), 0, 0);
+  const k = dpr();
+  const w = cv.width / k;
+  const h = cv.height / k;
+  ctx.setTransform(k, 0, 0, k, 0, 0);
   ctx.clearRect(0, 0, w, h);
   ctx.globalAlpha = S.cfg.opacity;
   ctx.textBaseline = "middle";
-  ctx.shadowColor = "rgba(0,0,0,.85)";
-  ctx.shadowOffsetY = 1;
-  ctx.shadowBlur = 3;
-  const speedPx = w / null; // placeholder
+  const lh = lineHeight();
+
   for (let i = S.active.length - 1; i >= 0; i--) {
     const d = S.active[i];
     const age = S.t - d.bornT;
-    if (age < 0) continue;  // seek 回跳的未到期弹幕
-    if (age > d.durS) { S.active.splice(i, 1); continue; }
-    const progress = age / d.durS;
-    const x = d.x - progress * (w + d.w + 20);
-    if (x < -d.w - 20) { S.active.splice(i, 1); continue; }
-    ctx.font = `${d.weight} ${d.font}px "Microsoft YaHei", sans-serif`;
-    ctx.fillStyle = d.color;
-    ctx.fillText(d.text, x, d.y);
+    if (age < 0) continue;
+    if (age > d.dur) {
+      if (d.kind === "scroll" && S.lanes[d.lane] === d) S.lanes[d.lane] = null;
+      S.active.splice(i, 1);
+      releaseItem(d);
+      continue;
+    }
+    if (d.kind === "scroll") {
+      const x = (w + 10) - age * d.px;
+      if (x + d.cssW < -10) continue;
+      ctx.drawImage(d.g.canvas, x, d.y, d.g.cssW, d.g.cssH);
+    } else {
+      const x = (w - d.g.cssW) / 2;          // 顶部/底部居中
+      const y = d.which === "top"
+        ? 12 + d.slot * lh + lh / 2
+        : h - 12 - (d.slot + 0.5) * lh;
+      ctx.drawImage(d.g.canvas, x, y - d.g.cssH / 2, d.g.cssW, d.g.cssH);
+    }
   }
   ctx.globalAlpha = 1;
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetY = 0;
 }
 
-// ============ 播放循环（虚拟时钟驱动） ============
+// ============ 播放循环（有视频时以视频时钟为准，避免漂移） ============
 function tick(now) {
   requestAnimationFrame(tick);
   if (!S.lastRaf) { S.lastRaf = now; return; }
-  const dtReal = (now - S.lastRaf) / 1000;
+  const dtReal = Math.min((now - S.lastRaf) / 1000, 0.25);
   S.lastRaf = now;
-  if (S.playing) {
-    S.t += dtReal * S.speed;
-    if (S.t >= S.dur) { S.t = S.dur; setPlaying(false); }
-    // 事件指针推进
-    while (S.cursor < S.events.length && S.events[S.cursor].ts_elapsed <= S.t) {
+  if (S.playing && !S.scrubbing) {
+    if (S.video && !S.video.paused && Number.isFinite(S.video.currentTime)) {
+      S.t = Math.min(S.dur || S.video.duration || S.video.currentTime, S.video.currentTime);
+    } else {
+      S.t += dtReal * S.speed;
+    }
+    if (S.dur > 0 && S.t >= S.dur) {
+      S.t = S.dur;
+      setPlaying(false);
+    }
+    while (S.cursor < S.events.length && (S.events[S.cursor].ts_elapsed ?? 0) <= S.t) {
       const ev = S.events[S.cursor];
       if (ev.type === "chat") spawn(ev);
       else if (S.cfg.showGift && (ev.type === "gift" || ev.type === "enter")) spawn(ev);
@@ -341,150 +688,316 @@ function tick(now) {
   if (S.sideOpen) updateSide();
 }
 
-// ============ UI ============
+// ============ UI 控制 ============
 function updateUI() {
   $("time").textContent = `${fmtClock(S.t)} / ${fmtClock(S.dur)}`;
-  $("bar-fill").style.width = (S.dur ? (S.t / S.dur) * 100 : 0) + "%";
+  const pct = S.dur ? Math.min(100, Math.max(0, (S.t / S.dur) * 100)) : 0;
+  $("bar-fill").style.width = pct + "%";
+  $("progress-zone").setAttribute("aria-valuenow", String(Math.round(S.t)));
 }
 
 function setPlaying(v) {
   S.playing = v;
   $("btn-play").textContent = v ? "暂停" : "播放";
+  // 开始播放或已载入视频时隐藏中央提示，避免挡在弹幕后面
+  if (v || S.video) $("no-video-tip").classList.add("hidden");
   if (S.video) {
     if (v) {
-      S.video.currentTime = S.t;
-      S.video.playbackRate = S.speed;
-      void S.video.play().catch(() => {});
+      if (Math.abs(S.video.currentTime - S.t) > 0.35) S.video.currentTime = S.t;
+      S.video.playbackRate = Math.min(S.speed, 16);
+      void S.video.play().catch(() => {
+        // 自动播放被静音策略拦截时降级静音继续播放
+        S.video.muted = true;
+        updateVolUI();
+        void S.video.play().catch(() => {});
+      });
     } else {
       S.video.pause();
     }
   }
 }
 
+function updateVolUI() {
+  if (!S.video) return;
+  const muted = S.video.muted || S.video.volume === 0;
+  $("btn-mute").textContent = muted ? "已静音" : "音量";
+  $("btn-mute").classList.toggle("active", !muted);
+  $("vol-range").value = String(muted ? 0 : Math.round(S.video.volume * 100));
+}
+
+function attachVideoFile(file) {
+  if (S.videoUrl) URL.revokeObjectURL(S.videoUrl);
+  S.videoUrl = URL.createObjectURL(file);
+  const v = $("video");
+  v.src = S.videoUrl;
+  v.style.display = "";
+  v.muted = false;
+  v.volume = Number($("vol-range").value) / 100;
+  v.playbackRate = Math.min(S.speed, 16);
+  v.onloadedmetadata = () => {
+    if (Number.isFinite(v.duration) && v.duration > S.dur) {
+      S.dur = v.duration;
+      $("progress-zone").setAttribute("aria-valuemax", String(Math.round(S.dur)));
+      drawHeat();
+    }
+    v.currentTime = Math.min(S.t, v.duration || S.t);
+    if (S.playing) void v.play().catch(() => { v.muted = true; updateVolUI(); void v.play().catch(() => {}); });
+  };
+  S.video = v;
+  $("no-video-tip").classList.add("hidden");
+  $("vol-wrap").classList.add("show");
+  $("btn-clear-video").style.display = "";
+  $("btn-video").textContent = "更换视频";
+  updateVolUI();
+}
+
+function detachVideo() {
+  const v = $("video");
+  v.pause();
+  v.style.display = "none";
+  v.removeAttribute("src");
+  v.load();
+  if (S.videoUrl) { URL.revokeObjectURL(S.videoUrl); S.videoUrl = null; }
+  S.video = null;
+  $("vol-wrap").classList.remove("show");
+  $("btn-clear-video").style.display = "none";
+  $("btn-video").textContent = "载入视频";
+  if (!S.playing) $("no-video-tip").classList.remove("hidden");
+}
+
+function setSpeed(val) {
+  S.speed = Number(val);
+  $("speed").value = String(val);
+  if (S.video) S.video.playbackRate = Math.min(S.speed, 16);
+}
+
 function bindUI() {
   $("btn-play").addEventListener("click", () => setPlaying(!S.playing));
-  $("speed").addEventListener("change", (e) => { S.speed = Number(e.target.value); if (S.video) S.video.playbackRate = S.speed; });
+  $("btn-back10").addEventListener("click", () => nudge(-10));
+  $("btn-fwd10").addEventListener("click", () => nudge(10));
+  $("speed").addEventListener("change", (e) => setSpeed(e.target.value));
+
   $("btn-side").addEventListener("click", () => {
     S.sideOpen = !S.sideOpen;
     $("side").classList.toggle("open", S.sideOpen);
+    $("btn-side").classList.toggle("active", S.sideOpen);
+    $("btn-side").setAttribute("aria-expanded", String(S.sideOpen));
     resize();
-    if (S.sideOpen) renderSide();
+    drawHeat();
+    if (S.sideOpen) renderSide(true);
   });
-  // 弹幕设置
-  $("settings-btn").addEventListener("click", () => $("settings").classList.toggle("open"));
-  $("c-area").addEventListener("change", (e) => { S.cfg.area = e.target.value; S.lanes = []; });
-  $("c-font").addEventListener("input", (e) => { S.cfg.font = Number(e.target.value); S.lanes = []; });
-  $("c-opacity").addEventListener("input", (e) => { S.cfg.opacity = Number(e.target.value) / 100; });
-  $("c-speed").addEventListener("input", (e) => { S.cfg.dmSpeed = Number(e.target.value); });
+  $("side-list").addEventListener("mouseenter", () => { S.sideHover = true; });
+  $("side-list").addEventListener("mouseleave", () => { S.sideHover = false; });
+
+  // 弹幕设置浮层（点外部或 Esc 关闭）
+  const toggleSettings = (open) => {
+    const el = $("settings");
+    const next = open ?? !el.classList.contains("open");
+    el.classList.toggle("open", next);
+    $("settings-btn").setAttribute("aria-expanded", String(next));
+  };
+  $("settings-btn").addEventListener("click", (e) => { e.stopPropagation(); toggleSettings(); });
+  $("settings").addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => toggleSettings(false));
+
+  const resetLayout = () => {
+    S.lanes = []; S.topLanes = []; S.bottomLanes = [];
+    for (const d of S.active) releaseItem(d);
+    S.active = [];
+  };
+  $("c-area").addEventListener("change", (e) => { S.cfg.area = e.target.value; resetLayout(); });
+  $("c-font").addEventListener("input", (e) => {
+    S.cfg.font = Number(e.target.value);
+    $("v-font").textContent = S.cfg.font + "px";
+    S.glyphs.clear();
+    resetLayout();
+  });
+  $("c-opacity").addEventListener("input", (e) => {
+    const p = Number(e.target.value);
+    S.cfg.opacity = p / 100;
+    $("v-opacity").textContent = p + "%";
+  });
+  $("c-speed").addEventListener("input", (e) => {
+    const level = Number(e.target.value);
+    S.cfg.dmSpeed = SPEED_TO_DUR[level] || 9;
+    $("v-speed").textContent = S.cfg.dmSpeed + "s";
+  });
   $("c-gift").addEventListener("change", (e) => { S.cfg.showGift = e.target.checked; });
-  $("c-bold").addEventListener("change", (e) => { S.cfg.bold = e.target.checked; });
-  // 视频
-  $("c-video").addEventListener("change", (e) => {
-    if (e.target.checked) {
-      const inp = document.createElement("input");
-      inp.type = "file"; inp.accept = "video/*";
-      inp.onchange = () => {
-        const f = inp.files?.[0];
-        if (!f) { e.target.checked = false; return; }
-        attachVideo(URL.createObjectURL(f));
-      };
-      inp.click();
-    } else {
-      const v = $("video");
-      v.style.display = "none";
-      v.removeAttribute("src");
-      v.load();
-      S.video = null;
-      $("no-video-tip").style.display = "";
+  $("c-bold").addEventListener("change", (e) => {
+    S.cfg.bold = e.target.checked; S.glyphs.clear();
+  });
+  $("c-stroke").addEventListener("change", (e) => {
+    S.cfg.stroke = e.target.checked; S.glyphs.clear();
+  });
+  $("c-fixed").addEventListener("change", (e) => {
+    S.cfg.fixed = e.target.checked;
+    // 关掉时移除已在屏的顶部/底部弹幕
+    if (!S.cfg.fixed) {
+      for (let i = S.active.length - 1; i >= 0; i--) {
+        if (S.active[i].kind === "fixed") { releaseItem(S.active[i]); S.active.splice(i, 1); }
+      }
     }
   });
-  const attachVideo = (url) => {
-    const v = $("video");
-    v.src = url;
-    v.style.display = "";
-    v.muted = true;
-    v.playbackRate = S.speed;
-    v.currentTime = S.t;
-    S.video = v;
-    $("no-video-tip").style.display = "none";
-    $("c-video").checked = true;
-  };
-  // 拖拽视频
-  stageWrap.addEventListener("dragover", (e) => { e.preventDefault(); });
+  $("c-fastlong").addEventListener("change", (e) => {
+    S.cfg.fastLong = e.target.checked;
+    resetLayout();
+  });
+
+  // 视频载入 / 音量
+  $("btn-video").addEventListener("click", () => $("file-video").click());
+  $("file-video").addEventListener("change", (e) => {
+    const f = e.target.files?.[0];
+    if (f) attachVideoFile(f);
+    e.target.value = "";
+  });
+  $("btn-clear-video").addEventListener("click", detachVideo);
+  $("btn-mute").addEventListener("click", () => {
+    if (!S.video) return;
+    S.video.muted = !S.video.muted;
+    if (!S.video.muted && S.video.volume === 0) S.video.volume = 0.8;
+    updateVolUI();
+  });
+  $("vol-range").addEventListener("input", (e) => {
+    if (!S.video) return;
+    const v = Number(e.target.value) / 100;
+    S.video.volume = v;
+    S.video.muted = v === 0;
+    updateVolUI();
+  });
+
+  // 全屏
+  $("btn-fs").addEventListener("click", () => {
+    if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
+    else void document.exitFullscreen?.();
+  });
+
+  // 拖拽视频（带视觉高亮）
+  stageWrap.addEventListener("dragover", (e) => { e.preventDefault(); stageWrap.classList.add("drag-over"); });
+  stageWrap.addEventListener("dragleave", (e) => { if (!stageWrap.contains(e.relatedTarget)) stageWrap.classList.remove("drag-over"); });
   stageWrap.addEventListener("drop", (e) => {
     e.preventDefault();
+    stageWrap.classList.remove("drag-over");
     const f = e.dataTransfer?.files?.[0];
-    if (!f || !f.type.startsWith("video/")) return;
-    attachVideo(URL.createObjectURL(f));
+    if (f && f.type.startsWith("video/")) attachVideoFile(f);
   });
-  // seek
+
+  // 进度条点击 + 拖拽（scrubbing）
   const zone = $("progress-zone");
-  zone.addEventListener("click", (e) => {
+  const timeFromClientX = (clientX) => {
     const r = zone.getBoundingClientRect();
-    seek(((e.clientX - r.left) / r.width) * S.dur);
-  });
-  zone.addEventListener("mousemove", (e) => {
-    const r = zone.getBoundingClientRect();
+    const ratio = Math.min(1, Math.max(0, (clientX - r.left) / Math.max(1, r.width)));
+    return { t: ratio * S.dur, x: clientX - r.left, w: r.width };
+  };
+  const showTip = (clientX) => {
+    const { t, x, w } = timeFromClientX(clientX);
     const tip = $("seek-tip");
+    const bucket = Math.floor(t / 10);
+    const rate = S.stats?.timelines?.danma?.[bucket];
     tip.style.display = "block";
-    tip.style.left = Math.min(Math.max(e.clientX - r.left, 30), r.width - 40) + "px";
-    tip.textContent = fmtClock(((e.clientX - r.left) / r.width) * S.dur);
+    tip.style.left = Math.min(Math.max(x, 38), Math.max(38, w - 42)) + "px";
+    tip.textContent = rate != null ? `${fmtClock(t)} · ${rate} 条/10s` : fmtClock(t);
+  };
+  zone.addEventListener("pointerdown", (e) => {
+    S.scrubbing = true;
+    try { zone.setPointerCapture?.(e.pointerId); } catch {}
+    const { t } = timeFromClientX(e.clientX);
+    seek(t);
+    showTip(e.clientX);
   });
-  zone.addEventListener("mouseleave", () => { $("seek-tip").style.display = "none"; });
-  // 键盘
+  zone.addEventListener("pointermove", (e) => {
+    showTip(e.clientX);
+    if (S.scrubbing) seek(timeFromClientX(e.clientX).t);
+  });
+  const endScrub = (e) => {
+    if (!S.scrubbing) return;
+    S.scrubbing = false;
+    try { zone.releasePointerCapture?.(e.pointerId); } catch {}
+  };
+  zone.addEventListener("pointerup", endScrub);
+  zone.addEventListener("pointercancel", endScrub);
+  zone.addEventListener("mouseleave", () => { if (!S.scrubbing) $("seek-tip").style.display = "none"; });
+
+  // 键盘快捷键（修正：↑ 加速，↓ 减速，Esc 关设置，F 全屏）
   window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { toggleSettings(false); return; }
     if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
     switch (e.key) {
       case " ": e.preventDefault(); setPlaying(!S.playing); break;
-      case "ArrowLeft": nudge(-5); break;
-      case "ArrowRight": nudge(5); break;
-      case "ArrowUp": case "ArrowDown": {
+      case "ArrowLeft": e.preventDefault(); nudge(-5); break;
+      case "ArrowRight": e.preventDefault(); nudge(5); break;
+      case "ArrowUp":
+      case "ArrowDown": {
         e.preventDefault();
         const sel = $("speed");
-        const i = Math.min(Math.max(sel.selectedIndex + (e.key === "ArrowUp" ? -1 : 1), 0), sel.length - 1);
+        const delta = e.key === "ArrowUp" ? 1 : -1;
+        const i = Math.min(Math.max(sel.selectedIndex + delta, 0), sel.length - 1);
         sel.selectedIndex = i;
-        S.speed = Number(sel.value);
-        if (S.video) S.video.playbackRate = S.speed;
+        setSpeed(sel.value);
         break;
       }
+      case "f":
+      case "F":
+        if (!document.fullscreenElement) void document.documentElement.requestFullscreen?.().catch(() => {});
+        else void document.exitFullscreen?.();
+        break;
     }
   });
 }
 
 function nudge(d) { seek(S.t + d); }
+
 function seek(t) {
   const wasPlaying = S.playing;
   S.t = Math.max(0, Math.min(S.dur, t));
   S.cursor = lowerBound(S.t);
-  S.active = [];   // 清空活跃弹幕（重播窗口由指针重新喂入）
-  S.lanes = [];    // 轨道重置
+  for (const d of S.active) releaseItem(d);
+  S.active = [];
+  S.lanes = [];
+  S.topLanes = [];
+  S.bottomLanes = [];
   if (S.video) S.video.currentTime = S.t;
-  if (S.sideOpen) renderSide();
+  updateUI();
+  if (S.sideOpen) renderSide(true);
   if (wasPlaying && S.video) void S.video.play().catch(() => {});
 }
 
-// ============ 侧栏 ============
-let sideLastT = -1;
+// ============ 侧栏（点击任意条可跳转；悬停时不打断滚动） ============
+let sideLastSec = -999;
 function updateSide() {
-  if (Math.abs(S.t - sideLastT) < 1) return;
-  sideLastT = S.t;
-  renderSide();
+  if (S.sideHover) return;
+  const sec = Math.floor(S.t);
+  if (Math.abs(sec - sideLastSec) < 2) return;
+  sideLastSec = sec;
+  renderSide(false);
 }
-function renderSide() {
+
+function renderSide(force) {
+  if (!force && S.sideHover) return;
   const lo = S.t - 15, hi = S.t + 15;
   const i0 = lowerBound(lo);
   const box = $("side-list");
   if (!box) return;
   const parts = [];
-  let i = i0, n = 0;
-  for (; i < S.events.length && S.events[i].ts_elapsed <= hi; i++, n++) {
+  let n = 0;
+  for (let i = i0; i < S.events.length && (S.events[i].ts_elapsed ?? 0) <= hi; i++, n++) {
     const e = S.events[i];
     const badge = e.type === "chat" ? "" : `<span class="badge ${e.type === "gift" ? "gift" : ""}">${e.type === "gift" ? "礼" : "入"}</span>`;
-    const cls = Math.abs(e.ts_elapsed - S.t) < 1 ? " cur" : "";
-    parts.push(`<div class="dm-row${cls}">${badge}<span class="user">${esc(e.uname)}</span><span class="text">${esc(e.type === "chat" ? e.text : e.type === "gift" ? `送出 ${e.gift?.name}×${e.gift?.count}` : "进入直播间")}</span><span class="ts">${fmtClock(e.ts_elapsed)}</span></div>`);
+    const cls = Math.abs((e.ts_elapsed ?? 0) - S.t) < 1.2 ? " cur" : "";
+    const uname = e.uname || "匿名";
+    const body = e.type === "chat"
+      ? (e.text ?? "")
+      : e.type === "gift"
+        ? `送出 ${e.gift?.name ?? "礼物"} ×${e.gift?.count ?? 1}`
+        : `进入直播间${e.enter?.title ? " · " + e.enter.title : (e.enter?.noble ? " · 贵族" : "")}`;
+    parts.push(`<button type="button" class="dm-row${cls}" data-seek="${e.ts_elapsed ?? 0}">${badge}<span class="user" title="${esc(uname)}">${esc(uname)}</span><span class="text">${esc(body)}</span><span class="ts">${fmtClock(e.ts_elapsed)}</span></button>`);
   }
-  box.innerHTML = parts.join("") || '<div class="empty" style="padding:16px 0">此时间窗无事件</div>';
+  box.innerHTML = parts.join("") || '<div class="empty">当前 ±15 秒内无事件</div>';
   $("side-title").textContent = `时间窗弹幕（±15s · ${n} 条）`;
+  box.onclick = (ev) => {
+    const row = ev.target.closest("button[data-seek]");
+    if (!row) return;
+    seek(Number(row.dataset.seek));
+  };
 }
 </script>
 </body>

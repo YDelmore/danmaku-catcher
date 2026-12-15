@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DanmakuPulse · 弹幕高能录播台</title>
+<link rel="stylesheet" href="./tokens.css">
+<link rel="stylesheet" href="./app.css">
+</head>
+<body>
+
+<!-- ============ 顶栏 ============ -->
+<header class="topbar">
+  <div class="topbar-inner">
+    <div class="topbar-left">
+      <!-- 品牌 -->
+      <a class="brand" href="#/monitor" aria-label="DanmakuPulse 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6h16M4 10h10M4 14h13M4 18h7"/>
+            <circle cx="19" cy="16" r="2.5"/>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <span class="brand-name">DanmakuPulse</span>
+          <span class="brand-sub">弹幕高能录播台</span>
+        </span>
+      </a>
+
+      <!-- 主导航 -->
+      <nav class="main-nav" aria-label="主导航">
+        <a href="#/monitor" data-nav="monitor" class="nav-item active" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 14l3-4 3 3 5-7"/></svg>
+          <span>监控与录制</span>
+        </a>
+        <a href="#/player" data-nav="player" class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/></svg>
+          <span>弹幕播放器</span>
+        </a>
+        <a href="#/history" data-nav="history" class="nav-item">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
+          <span>历史场次与回放</span>
+        </a>
+      </nav>
+    </div>
+
+    <div class="topbar-right">
+      <!-- 引擎状态胶囊 -->
+      <span class="engine-pill" id="engine-pill" title="录制引擎运行状态">
+        <span class="engine-dot" aria-hidden="true"></span>
+        <span id="engine-text">录制引擎连接中…</span>
+      </span>
+      <!-- 新增直播间 -->
+      <button type="button" class="btn btn-primary" id="btn-add-room">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+        <span>新增直播间</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<!-- ============ 主工作区（视图容器）============ -->
+<main class="workspace" id="main">
+  <!-- 视图由 app.js 注入 -->
+</main>
+
+<!-- ============ 弹窗与通知挂载点 ============ -->
+<dialog id="modal-root" class="modal" aria-labelledby="modal-title"></dialog>
+<div id="toast-root" class="toast-root" role="status" aria-live="polite" aria-atomic="true"></div>
+
+<script type="module" src="./app.js"></script>
+</body>
+</html>
